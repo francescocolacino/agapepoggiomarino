@@ -1,0 +1,42 @@
+# Servizi per lo SVILUPPO LOCALE. Non usare in produzione.
+#   npm run services:up    avvia PostgreSQL e Mailpit
+#   npm run services:down  li ferma (i dati restano nel volume)
+#
+# Porte legate a 127.0.0.1, quindi non raggiungibili dalla rete.
+#   PostgreSQL  127.0.0.1:5434  (db "agape" e db "agape_test" per i test)
+#   Mailpit     SMTP 127.0.0.1:1026, interfaccia web http://127.0.0.1:8026
+#               cattura tutte le email: nessun messaggio esce davvero.
+# La password qui sotto vale solo per questo container locale.
+
+name: agape-poggiomarino
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: agape
+      POSTGRES_PASSWORD: agape_dev
+      POSTGRES_DB: agape
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - agape_pgdata:/var/lib/postgresql/data
+      - ./scripts/db-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agape -d agape"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1026:1025"
+      - "127.0.0.1:8026:8025"
+    environment:
+      MP_MAX_MESSAGES: 2000
+
+volumes:
+  agape_pgdata:

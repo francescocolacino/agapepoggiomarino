@@ -1,0 +1,30 @@
+/* Caricato solo dentro <noscript>: senza JavaScript il menu non si può aprire, quindi resta visibile. */
+@media (max-width: 900px) {
+  .nav-toggle {
+    display: none !important;
+  }
+
+  .site-header .bar {
+    flex-wrap: wrap;
+  }
+
+  .main-nav,
+  .main-nav:not(.open) {
+    display: block;
+    position: static;
+    width: 100%;
+    padding: 0 0 12px;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .main-nav ul {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0 14px;
+  }
+
+  .main-nav a {
+    width: auto;
+  }
+}

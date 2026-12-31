@@ -12,6 +12,18 @@
 
 # testing
 /coverage
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/tests/e2e/.auth/
+
+# file caricati, email salvate in locale, backup
+/storage/
+/backups/
+
+# client Prisma generato
+/src/generated/
 
 # next.js
 /.next/
@@ -30,8 +42,9 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
+# env files: solo l'esempio, senza segreti, è versionato
 .env*
+!.env.example
 
 # vercel
 .vercel
@@ -39,3 +52,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# e2e
+/storage/e2e-*
+/tests/e2e/.auth/

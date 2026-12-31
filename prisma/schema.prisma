@@ -1,0 +1,446 @@
+// Schema dati del sito Agape Poggiomarino.
+// Vincoli CHECK aggiuntivi sono nella migrazione iniziale (prisma/migrations).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Utenti e autenticazione (tabelle usate da Better Auth)
+// ---------------------------------------------------------------------------
+
+enum UserRole {
+  ADMIN
+  EDITOR
+}
+
+enum UserState {
+  ACTIVE
+  DISABLED
+}
+
+model User {
+  id               String    @id
+  name             String
+  email            String    @unique
+  emailVerified    Boolean   @default(false)
+  image            String?
+  role             UserRole  @default(EDITOR)
+  state            UserState @default(ACTIVE)
+  twoFactorEnabled Boolean   @default(false)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
+
+  sessions   Session[]
+  accounts   Account[]
+  twoFactors TwoFactor[]
+  auditLogs  AuditLog[]
+
+  @@map("users")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime @db.Timestamptz(3)
+  token     String   @unique
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime? @db.Timestamptz(3)
+  refreshTokenExpiresAt DateTime? @db.Timestamptz(3)
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+
+  @@index([identifier])
+  @@index([expiresAt])
+  @@map("verifications")
+}
+
+model TwoFactor {
+  id                      String    @id
+  secret                  String
+  backupCodes             String
+  userId                  String
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verified                Boolean   @default(true)
+  failedVerificationCount Int       @default(0)
+  lockedUntil             DateTime? @db.Timestamptz(3)
+
+  @@index([userId])
+  @@index([secret])
+  @@map("two_factors")
+}
+
+/// Contatori anti-abuso: quelli dell'applicazione (chiavi "app:<ambito>:<sha256>",
+/// src/server/rate-limit.ts) e quelli interni di Better Auth. lastRequest è l'inizio
+/// della finestra, in millisecondi; il cron elimina le righe ferme da oltre un giorno.
+model RateLimit {
+  id          String @id
+  key         String @unique
+  count       Int
+  lastRequest BigInt
+
+  @@index([lastRequest])
+  @@map("auth_rate_limits")
+}
+
+// ---------------------------------------------------------------------------
+// Contenuti
+// ---------------------------------------------------------------------------
+
+enum EventStatus {
+  BOZZA
+  PUBBLICATO
+  ANNULLATO
+  RINVIATO
+  ARCHIVIATO
+}
+
+/// TIMED: data e ora; ALL_DAY: evento giornaliero senza orario;
+/// TIME_TBD: data nota, orario non ancora definito; DATE_TBD: data da definire.
+enum ScheduleKind {
+  TIMED
+  ALL_DAY
+  TIME_TBD
+  DATE_TBD
+}
+
+enum ContentStatus {
+  BOZZA
+  PUBBLICATO
+}
+
+enum StoryKind {
+  SEZIONE
+  TAPPA
+}
+
+model Category {
+  id        String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String  @unique
+  slug      String  @unique
+  sortOrder Int     @default(0)
+  events    Event[]
+  albums    Album[]
+
+  @@map("categories")
+}
+
+model Media {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// Prefisso delle varianti pubbliche (WebP senza metadata): media/<uuid>/<larghezza>.webp
+  objectKey           String   @unique
+  /// Originale caricato, privato e mai distribuito al pubblico.
+  originalKey         String?
+  contentType         String
+  sizeBytes           Int
+  width               Int
+  height              Int
+  /// Larghezze delle varianti disponibili, in ordine crescente.
+  variants            Int[]    @default([])
+  alt                 String   @default("")
+  caption             String?
+  /// Autore, crediti o note sui diritti.
+  rightsNote          String?
+  /// Conferma, da parte di chi carica, di avere diritti e consensi per pubblicare.
+  rightsConfirmed     Boolean  @default(false)
+  uploadedById        String?
+  createdAt           DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+
+  eventCovers   Event[]        @relation("EventCover")
+  eventPosters  Event[]        @relation("EventPoster")
+  albumCovers   Album[]        @relation("AlbumCover")
+  albumPhotos   AlbumPhoto[]
+  storySections StorySection[]
+  settingsLogo  SiteSettings[] @relation("SettingsLogo")
+  settingsHero  SiteSettings[] @relation("SettingsHero")
+
+  @@index([createdAt])
+  @@map("media")
+}
+
+model Event {
+  id              String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// Modificabile solo finché l'evento non è mai stato pubblicato.
+  slug            String       @unique
+  title           String
+  summary         String
+  /// Markdown, reso senza HTML grezzo.
+  description     String
+  categoryId      String?      @db.Uuid
+  category        Category?    @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  scheduleKind    ScheduleKind @default(DATE_TBD)
+  /// Data locale (Europe/Rome).
+  startDate       DateTime?    @db.Date
+  /// Ora locale "HH:MM".
+  startTime       String?      @db.VarChar(5)
+  endDate         DateTime?    @db.Date
+  endTime         String?      @db.VarChar(5)
+  /// Null = luogo da definire.
+  location        String?
+  /// Indicazioni per raggiungere il luogo, se verificate.
+  locationDetails String?
+  status          EventStatus  @default(BOZZA)
+  /// Motivo di annullamento o rinvio, mostrato al pubblico.
+  statusNote      String?
+  coverMediaId    String?      @db.Uuid
+  coverMedia      Media?       @relation("EventCover", fields: [coverMediaId], references: [id], onDelete: SetNull)
+  posterMediaId   String?      @db.Uuid
+  posterMedia     Media?       @relation("EventPoster", fields: [posterMediaId], references: [id], onDelete: SetNull)
+  /// Testo normalizzato (minuscolo, senza accenti) per la ricerca.
+  searchText      String       @default("")
+  publishedAt     DateTime?    @db.Timestamptz(3)
+  /// Gli utenti non vengono mai eliminati (solo disattivati): niente FK, la cronologia è in AuditLog.
+  createdById     String?
+  createdAt       DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime     @default(now()) @updatedAt @db.Timestamptz(3)
+
+  albums Album[]
+
+  @@index([startDate])
+  @@index([status, startDate])
+  @@index([categoryId])
+  @@index([coverMediaId])
+  @@index([posterMediaId])
+  @@map("events")
+}
+
+model Album {
+  id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug         String        @unique
+  title        String
+  description  String?
+  categoryId   String?       @db.Uuid
+  category     Category?     @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  eventId      String?       @db.Uuid
+  event        Event?        @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  eventDate    DateTime?     @db.Date
+  coverMediaId String?       @db.Uuid
+  coverMedia   Media?        @relation("AlbumCover", fields: [coverMediaId], references: [id], onDelete: SetNull)
+  status       ContentStatus @default(BOZZA)
+  publishedAt  DateTime?     @db.Timestamptz(3)
+  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime      @default(now()) @updatedAt @db.Timestamptz(3)
+
+  photos AlbumPhoto[]
+
+  @@index([status, eventDate])
+  @@index([categoryId])
+  @@index([eventId])
+  @@index([coverMediaId])
+  @@map("albums")
+}
+
+model AlbumPhoto {
+  albumId  String  @db.Uuid
+  album    Album   @relation(fields: [albumId], references: [id], onDelete: Cascade)
+  mediaId  String  @db.Uuid
+  /// Restrict: una foto si toglie dall'album in modo esplicito, mai come effetto collaterale.
+  media    Media   @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+  position Int
+  caption  String?
+
+  @@id([albumId, mediaId])
+  @@index([albumId, position])
+  @@index([mediaId])
+  @@map("album_photos")
+}
+
+model StorySection {
+  id        String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  kind      StoryKind     @default(SEZIONE)
+  title     String
+  /// Markdown, reso senza HTML grezzo.
+  body      String
+  sortOrder Int           @default(0)
+  mediaId   String?       @db.Uuid
+  media     Media?        @relation(fields: [mediaId], references: [id], onDelete: SetNull)
+  /// Etichetta della tappa (es. "Le origini", "2015").
+  yearLabel String?
+  status    ContentStatus @default(BOZZA)
+  createdAt DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime      @default(now()) @updatedAt @db.Timestamptz(3)
+
+  @@index([status, kind, sortOrder])
+  @@index([mediaId])
+  @@map("story_sections")
+}
+
+model SiteSettings {
+  /// Singleton: sempre 1.
+  id             Int      @id @default(1)
+  displayName    String
+  tagline        String?
+  heroTitle      String
+  heroText       String
+  heroMediaId    String?  @db.Uuid
+  heroMedia      Media?   @relation("SettingsHero", fields: [heroMediaId], references: [id], onDelete: SetNull)
+  logoMediaId    String?  @db.Uuid
+  logoMedia      Media?   @relation("SettingsLogo", fields: [logoMediaId], references: [id], onDelete: SetNull)
+  instagramUrl   String?
+  facebookUrl    String?
+  youtubeUrl     String?
+  /// Contatti: restano vuoti finché l'associazione non li conferma.
+  contactEmail   String?
+  contactPhone   String?
+  addressText    String?
+  /// Markdown approvato dal titolare. Vuoto = pagina "in preparazione".
+  privacyPolicy  String   @default("")
+  cookiePolicy   String   @default("")
+  /// Versione dell'informativa accettata con l'iscrizione alla newsletter.
+  consentVersion String
+  updatedAt      DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+
+  @@map("site_settings")
+}
+
+// ---------------------------------------------------------------------------
+// Newsletter
+// ---------------------------------------------------------------------------
+
+enum SubscriberStatus {
+  PENDING
+  CONFIRMED
+  UNSUBSCRIBED
+}
+
+enum CampaignStatus {
+  DRAFT
+  SENDING
+  SENT
+}
+
+/// PENDING → SENDING (prenotato da un lotto, claimedAt) → SENT | FAILED;
+/// SKIPPED se nel frattempo l'iscritto ha revocato il consenso.
+enum DeliveryState {
+  PENDING
+  SENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+model NewsletterSubscriber {
+  id                     String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// Normalizzata: minuscolo, senza spazi.
+  email                  String           @unique
+  status                 SubscriberStatus @default(PENDING)
+  consentVersion         String
+  consentAt              DateTime         @db.Timestamptz(3)
+  confirmedAt            DateTime?        @db.Timestamptz(3)
+  unsubscribedAt         DateTime?        @db.Timestamptz(3)
+  /// Dove è avvenuta l'iscrizione (es. "home", "pagina-newsletter").
+  source                 String
+  /// SHA-256 del token di conferma; azzerato dopo l'uso.
+  confirmTokenHash       String?          @unique
+  confirmTokenExpiresAt  DateTime?        @db.Timestamptz(3)
+  lastConfirmationSentAt DateTime?        @db.Timestamptz(3)
+  createdAt              DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime         @default(now()) @updatedAt @db.Timestamptz(3)
+
+  deliveries NewsletterDelivery[]
+
+  @@index([status, createdAt])
+  @@map("newsletter_subscribers")
+}
+
+model NewsletterCampaign {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  subject        String
+  /// Markdown.
+  body           String
+  status         CampaignStatus @default(DRAFT)
+  createdById    String?
+  sentById       String?
+  recipientCount Int            @default(0)
+  testSentAt     DateTime?      @db.Timestamptz(3)
+  sendStartedAt  DateTime?      @db.Timestamptz(3)
+  sentAt         DateTime?      @db.Timestamptz(3)
+  providerRef    String?
+  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime       @default(now()) @updatedAt @db.Timestamptz(3)
+
+  deliveries NewsletterDelivery[]
+
+  @@map("newsletter_campaigns")
+}
+
+model NewsletterDelivery {
+  id           String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  campaignId   String               @db.Uuid
+  campaign     NewsletterCampaign   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  subscriberId String               @db.Uuid
+  subscriber   NewsletterSubscriber @relation(fields: [subscriberId], references: [id], onDelete: Cascade)
+  state        DeliveryState        @default(PENDING)
+  attempts     Int                  @default(0)
+  claimedAt    DateTime?            @db.Timestamptz(3)
+  providerRef  String?
+  lastError    String?
+  createdAt    DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime             @default(now()) @updatedAt @db.Timestamptz(3)
+
+  @@unique([campaignId, subscriberId])
+  @@index([campaignId, state])
+  @@index([state, createdAt])
+  @@index([subscriberId])
+  @@map("newsletter_deliveries")
+}
+
+// ---------------------------------------------------------------------------
+// Sistema
+// ---------------------------------------------------------------------------
+
+model AuditLog {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action     String
+  entityType String
+  entityId   String?
+  occurredAt DateTime @default(now()) @db.Timestamptz(3)
+  /// Solo dati minimi: mai password, token o elenchi di email.
+  metadata   Json?
+
+  @@index([occurredAt])
+  @@index([entityType, entityId])
+  @@index([actorId])
+  @@map("audit_logs")
+}
