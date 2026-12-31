@@ -21,6 +21,11 @@ export const RULES = {
   passwordResetIp: { max: 10, windowSeconds: 60 * 60 },
   passwordResetEmail: { max: 3, windowSeconds: 60 * 60 },
   upload: { max: 300, windowSeconds: 60 * 60 },
+  // Proposte dei cittadini: poche all'ora da una stessa connessione.
+  proposalIp: { max: 5, windowSeconds: 60 * 60 },
+  // Voti a uno stesso sondaggio dalla stessa connessione in un giorno: abbastanza per una
+  // famiglia o un ufficio che condividono la rete, non per chi svuota i cookie e rivota.
+  pollVoteIp: { max: 30, windowSeconds: 24 * 60 * 60 },
 } as const satisfies Record<string, RateLimitRule>;
 
 /**

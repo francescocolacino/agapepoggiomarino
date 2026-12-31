@@ -167,6 +167,7 @@ const USAGE_COUNT = {
   eventPosters: true,
   albumCovers: true,
   storySections: true,
+  newsCovers: true,
   settingsHero: true,
   settingsLogo: true,
 } as const;
@@ -177,6 +178,7 @@ const USAGE_LABELS: Record<keyof typeof USAGE_COUNT, string> = {
   eventPosters: "locandina di un evento",
   albumCovers: "copertina di un album",
   storySections: "immagine della storia",
+  newsCovers: "copertina di una notizia",
   settingsHero: "immagine principale della homepage",
   settingsLogo: "logo del sito",
 };

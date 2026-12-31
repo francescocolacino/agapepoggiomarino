@@ -8,10 +8,13 @@ import { getEnv } from "@/server/env";
 const NAV: (AdminNavItem & { permission?: Permission })[] = [
   { href: "/admin", label: "Panoramica", permission: "content:manage" },
   { href: "/admin/eventi", label: "Eventi", permission: "content:manage" },
+  { href: "/admin/notizie", label: "Notizie e comunicati", permission: "content:manage" },
   { href: "/admin/archivio", label: "Archivio foto", permission: "content:manage" },
   { href: "/admin/media", label: "Immagini", permission: "content:manage" },
   { href: "/admin/storia", label: "La nostra storia", permission: "content:manage" },
   { href: "/admin/categorie", label: "Categorie", permission: "content:manage" },
+  { href: "/admin/sondaggi", label: "Sondaggi", permission: "content:manage" },
+  { href: "/admin/proposte", label: "Proposte dei cittadini", permission: "proposals:manage" },
   { href: "/admin/newsletter", label: "Newsletter", permission: "newsletter:draft" },
   { href: "/admin/iscritti", label: "Iscritti newsletter", permission: "newsletter:subscribers" },
   { href: "/admin/impostazioni", label: "Impostazioni", permission: "settings:manage" },

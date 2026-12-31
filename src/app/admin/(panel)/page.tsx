@@ -8,6 +8,8 @@ import { requirePageActor } from "@/server/authz";
 import { dashboardCounts } from "@/server/services/admin";
 import { listUpcomingEvents } from "@/server/services/events";
 import { isSendingEnabled } from "@/server/services/newsletter";
+import { countOpenPolls } from "@/server/services/polls";
+import { countNewProposals } from "@/server/services/proposals";
 import { getSiteSettings } from "@/server/services/settings";
 import { ownTwoFactorStatus } from "@/server/services/users";
 
@@ -16,18 +18,27 @@ export const metadata: Metadata = { title: "Panoramica" };
 export default async function DashboardPage({ searchParams }: PageProps<"/admin">) {
   const sp = await searchParams;
   const actor = await requirePageActor("content:manage");
-  const [counts, settings, upcoming, twoFactor] = await Promise.all([
+  const canReadProposals = can(actor.role, "proposals:manage");
+  const [counts, settings, upcoming, twoFactor, openPolls, newProposals] = await Promise.all([
     dashboardCounts(actor),
     getSiteSettings(),
     listUpcomingEvents({ limit: 5 }),
     ownTwoFactorStatus(actor),
+    countOpenPolls(),
+    canReadProposals ? countNewProposals(actor) : Promise.resolve(0),
   ]);
   const isAdmin = can(actor.role, "settings:manage");
 
   // Cose da completare prima di aprire il sito al pubblico: nessun dato viene inventato.
   const todo: { text: string; href?: string }[] = [];
+  if (newProposals > 0) {
+    todo.push({
+      text: newProposals === 1 ? "C'è 1 nuova proposta dei cittadini da leggere." : `Ci sono ${newProposals} nuove proposte dei cittadini da leggere.`,
+      href: "/admin/proposte?stato=NUOVA",
+    });
+  }
   if (isAdmin && !twoFactor.enabled) todo.push({ text: "Proteggi il tuo account con la verifica in due passaggi.", href: "/admin/account#verifica" });
-  if (!settings.newsletterOpen) todo.push({ text: "Pubblica l'informativa privacy: finché manca, le iscrizioni alla newsletter restano chiuse.", href: "/admin/impostazioni#testi-legali" });
+  if (!settings.newsletterOpen) todo.push({ text: "Pubblica l'informativa privacy: finché manca, le iscrizioni alla newsletter e le proposte dei cittadini restano chiuse.", href: "/admin/impostazioni#testi-legali" });
   if (!settings.cookiePolicy.trim()) todo.push({ text: "Pubblica l'informativa cookie.", href: "/admin/impostazioni#testi-legali" });
   if (!settings.contactEmail && !settings.contactPhone && !settings.addressText) todo.push({ text: "Aggiungi almeno un contatto ufficiale verificato (email, telefono o sede).", href: "/admin/impostazioni" });
   if (!settings.heroMedia) todo.push({ text: "Scegli una fotografia autentica per la homepage (ora è mostrato il logo).", href: "/admin/impostazioni" });
@@ -67,8 +78,12 @@ export default async function DashboardPage({ searchParams }: PageProps<"/admin"
             <strong>{counts.publishedAlbums}</strong>
           </li>
           <li className="stat">
-            <span>Iscritti confermati</span>
+            <span>Iscritti alla newsletter</span>
             <strong>{counts.confirmedSubscribers}</strong>
+          </li>
+          <li className="stat">
+            <span>Sondaggi aperti</span>
+            <strong>{openPolls}</strong>
           </li>
         </ul>
       </section>

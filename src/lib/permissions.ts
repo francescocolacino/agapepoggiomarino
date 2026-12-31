@@ -6,7 +6,8 @@
 export type Role = "ADMIN" | "EDITOR";
 
 export const PERMISSIONS = {
-  "content:manage": ["ADMIN", "EDITOR"], // eventi, archivio, storia, media, categorie
+  "content:manage": ["ADMIN", "EDITOR"], // eventi, notizie, sondaggi, archivio, storia, media, categorie
+  "proposals:manage": ["ADMIN"], // proposte dei cittadini: contengono dati personali (nome, email)
   "newsletter:draft": ["ADMIN", "EDITOR"], // bozze, anteprima, invio di test al proprio indirizzo
   "newsletter:send": ["ADMIN"], // invio agli iscritti confermati
   "newsletter:subscribers": ["ADMIN"], // elenco ed esportazione iscritti

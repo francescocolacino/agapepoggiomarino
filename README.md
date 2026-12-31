@@ -26,8 +26,10 @@ Redattore).
 
 ## Funzionalità
 
-**Sito pubblico** (`/`, `/eventi`, `/eventi/[slug]`, `/calendario`, `/storia`,
-`/archivio`, `/archivio/[slug]`, `/newsletter`, `/privacy`, `/cookie`):
+**Sito pubblico** (`/`, `/notizie`, `/notizie/[slug]`, `/eventi`, `/eventi/[slug]`, `/calendario`, `/storia`,
+`/archivio`, `/archivio/[slug]`, `/partecipa`, `/newsletter`, `/privacy`, `/cookie`):
+- notizie e comunicati, con filtro per tipo, le ultime tre in homepage;
+- «Partecipa»: sondaggi della comunità (un voto per browser, risultati visibili dopo il voto o a sondaggio chiuso) e modulo «Proponi un'iniziativa» con consenso privacy; le proposte non sono pubbliche;
 - eventi con stati (bozza, pubblicato, rinviato, annullato, archiviato), date in ora italiana anche per chi naviga da un altro fuso, eventi «data da definire»;
 - eventi passati consultabili in `/eventi?periodo=passati`, con il link agli album fotografici collegati;
 - «Aggiungi al calendario» (file `.ics`) per ogni evento confermato e feed in abbonamento `/calendario.ics`, che aggiorna da solo annullamenti e rinvii;
@@ -41,12 +43,14 @@ Redattore).
 - eventi: creazione, modifica, anteprima, cambi di stato con conferma; lo slug si blocca alla prima pubblicazione;
 - archivio: album, caricamento multiplo con testo alternativo e conferma dei diritti, copertina, ordine, didascalie, pubblicazione, eliminazione con conferma;
 - libreria immagini (varianti WebP senza metadati GPS/EXIF), storia, categorie;
+- notizie e comunicati (bozza, pubblicazione, slug bloccato alla prima uscita), sondaggi (bozza, apertura, chiusura, risultati; domanda e risposte fisse dopo l'apertura);
+- proposte dei cittadini (solo Admin): stato, nota interna, cancellazione automatica dopo 24 mesi;
 - newsletter: iscritti con origine e versione del consenso, ricerca, esportazione CSV (solo Admin), bozze, anteprima, invio di prova, conferma prima dell'invio reale, avanzamento e metriche;
 - impostazioni del sito e testi legali, utenti e ruoli, registro attività;
 - verifica in due passaggi (app di autenticazione e codici di recupero), attivabile da «Il mio account».
 
 Solo gli Amministratori possono inviare la newsletter, esportare gli iscritti,
-gestire utenti e impostazioni. L'invio reale è comunque bloccato finché
+leggere le proposte dei cittadini, gestire utenti e impostazioni. L'invio reale è comunque bloccato finché
 `NEWSLETTER_SENDING_ENABLED` non vale `true`.
 
 ## Tecnologie

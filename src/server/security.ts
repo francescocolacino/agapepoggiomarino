@@ -29,6 +29,15 @@ export function safeEqual(a: string, b: string): boolean {
  * sempre (la disiscrizione deve essere sempre disponibile) e non richiede di
  * conservare il token in chiaro. Formato: <subscriberId>.<firma>
  */
+/**
+ * Impronta del voto a un sondaggio: HMAC di sondaggio e identificativo casuale del
+ * browser (cookie tecnico). Diversa per ogni sondaggio, quindi i voti di uno stesso
+ * browser a sondaggi diversi non sono collegabili tra loro dal database.
+ */
+export function pollVoterHash(pollId: string, voterId: string): string {
+  return hmac("poll-vote", `${pollId}:${voterId}`);
+}
+
 export function unsubscribeToken(subscriberId: string): string {
   return `${subscriberId}.${hmac("unsubscribe", subscriberId)}`;
 }

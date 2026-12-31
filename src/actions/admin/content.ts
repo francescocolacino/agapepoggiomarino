@@ -11,6 +11,7 @@ import {
   eventInputSchema,
   fieldErrors,
   mediaMetaSchema,
+  newsInputSchema,
   storyInputSchema,
 } from "@/lib/validation";
 import { actionError } from "@/server/action-result";
@@ -29,6 +30,7 @@ import {
 import { createCategory, deleteCategory, renameCategory } from "@/server/services/admin";
 import { changeEventStatus, createEvent, deleteEvent, updateEvent } from "@/server/services/events";
 import { deleteMedia, updateMediaMeta } from "@/server/services/media";
+import { createNews, deleteNews, setNewsStatus, updateNews } from "@/server/services/news";
 import { createStory, deleteStory, moveStory, setStoryStatus, updateStory } from "@/server/services/story";
 
 /**
@@ -291,6 +293,53 @@ export async function deleteStoryAction(_prev: FormState, fd: FormData): Promise
     return actionError(error);
   }
   redirect("/admin/storia?esito=eliminato");
+}
+
+// ---------------------------------------------------------------------------
+// Notizie e comunicati
+// ---------------------------------------------------------------------------
+
+export async function saveNewsAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  const values = formValues(fd);
+  try {
+    const actor = await requireActor("content:manage");
+    const parsed = newsInputSchema.safeParse(values);
+    if (!parsed.success) return { status: "error", errors: fieldErrors(parsed.error), values };
+    const newsId = id(fd);
+    if (newsId) {
+      const saved = await updateNews(actor, newsId, parsed.data);
+      refreshSite();
+      return ok("Modifiche salvate.", { values: { ...values, slug: saved.slug } });
+    }
+    const created = await createNews(actor, parsed.data);
+    refreshSite();
+    redirect(`/admin/notizie/${created.id}?esito=creata`);
+  } catch (error) {
+    return actionError(error, values);
+  }
+}
+
+export async function setNewsStatusAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const actor = await requireActor("content:manage");
+    const status = publishState.parse(fd.get("status"));
+    await setNewsStatus(actor, id(fd), status);
+    refreshSite();
+    return ok(status === "PUBBLICATO" ? "Notizia pubblicata." : "Notizia tornata in bozza: non è più visibile sul sito.");
+  } catch (error) {
+    return actionError(error);
+  }
+}
+
+export async function deleteNewsAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const actor = await requireActor("content:manage");
+    await deleteNews(actor, id(fd));
+    refreshSite();
+  } catch (error) {
+    return actionError(error);
+  }
+  redirect("/admin/notizie?esito=eliminata");
 }
 
 // ---------------------------------------------------------------------------

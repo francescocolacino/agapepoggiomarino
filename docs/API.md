@@ -21,7 +21,7 @@ Descrive il comportamento del codice. Ciò che non è stato verificato in esecuz
 | Calendario (iCalendar) | `GET /eventi/{slug}/calendario.ics`, `GET /calendario.ics` | chiunque | sezione 2.8 |
 | Stato del servizio | `GET /api/health` | chiunque | sezione 2.9 |
 
-Le scritture amministrative (eventi, album, storia, impostazioni, utenti) **non** sono REST: sono Server Action (sezione 9). Le rotte `/api/admin/events|albums|story|settings` della specifica non sono implementate.
+Le scritture amministrative (eventi, album, storia, notizie, sondaggi, proposte, impostazioni, utenti) e quelle pubbliche di partecipazione (proposte, voti) **non** sono REST: sono Server Action (sezione 9). Le rotte `/api/admin/events|albums|story|settings` della specifica non sono implementate.
 
 ### 1.1 Convenzioni
 
@@ -311,9 +311,10 @@ Facoltativo: con la pagina della campagna aperta l'invio procede già dalla UI (
 - `CRON_SECRET` assente o vuoto: `404` (l'endpoint "non esiste"). Valore errato: `401`.
 - Con `NEWSLETTER_SENDING_ENABLED=true`: invia fino a 25 consegne. Con `false`: nessun invio.
 - Sempre: cancella le richieste di iscrizione mai confermate senza invii da oltre 30 giorni; chi si era disiscritto e non conferma la nuova richiesta torna `UNSUBSCRIBED` (la revoca resta registrata).
+- Sempre: cancella le proposte dei cittadini ricevute da oltre 24 mesi (la stessa pulizia avviene anche quando un Admin apre l'elenco delle proposte).
 - Sempre: elimina sessioni e token scaduti e i contatori anti-abuso fermi da oltre un giorno.
 
-Risposta `200`: `{"sendingEnabled":true,"processed":25,"remaining":120,"purgedPending":0,"purgedSecurity":{"rateLimits":3,"sessions":1,"verifications":0}}`. Con invio disattivato: `"sendingEnabled":false`, `"processed":0`, `"remaining":null`. `remaining` conta le consegne di tutte le campagne in corso.
+Risposta `200`: `{"sendingEnabled":true,"processed":25,"remaining":120,"purgedPending":0,"purgedProposals":0,"purgedSecurity":{"rateLimits":3,"sessions":1,"verifications":0}}`. Con invio disattivato: `"sendingEnabled":false`, `"processed":0`, `"remaining":null`. `remaining` conta le consegne di tutte le campagne in corso.
 
 Garanzie dell'invio: ogni consegna è prenotata con `FOR UPDATE SKIP LOCKED` e la prenotazione si rinnova subito prima di ogni messaggio; una consegna ferma da oltre 10 minuti viene ripresa (al massimo 3 tentativi, poi `FAILED`). Un messaggio accettato dal server SMTP non torna mai `PENDING`. Il caso residuo di doppio invio è un processo che cade tra l'invio e il salvataggio dello stato: viene registrato nel log.
 
@@ -349,13 +350,15 @@ curl -I "$PUBLIC_URL/media/<uuid>/960"
 
 Non hanno URL REST. Ogni azione verifica `requireActor(permesso)` (`src/server/authz.ts`) e, nei servizi, `assertCan`. Gli errori tornano come `FormState` (`src/server/action-result.ts`).
 
-Legenda permessi: **pubblico**; **sessione** = utente attivo; **CM** = `content:manage` (ADMIN, EDITOR); **ND** = `newsletter:draft` (ADMIN, EDITOR); **NS** = `newsletter:send` (ADMIN); **SM** = `settings:manage` (ADMIN); **UM** = `users:manage` (ADMIN).
+Legenda permessi: **pubblico**; **sessione** = utente attivo; **CM** = `content:manage` (ADMIN, EDITOR); **ND** = `newsletter:draft` (ADMIN, EDITOR); **NS** = `newsletter:send` (ADMIN); **PM** = `proposals:manage` (ADMIN); **SM** = `settings:manage` (ADMIN); **UM** = `users:manage` (ADMIN).
 
 | Action (file) | Permesso | Effetto |
 | --- | --- | --- |
 | `subscribeAction` (`newsletter.ts`) | pubblico, rate limit | iscrizione `CONFIRMED` con consenso registrato, nessuna email |
 | `unsubscribeAction` | pubblico, token firmato | → `UNSUBSCRIBED` |
 | `requestUnsubscribeAction` | pubblico, rate limit | email con link di disiscrizione, risposta neutra |
+| `submitProposalAction` (`participation.ts`) | pubblico, rate limit | proposta con consenso registrato (versione e data); chiusa finché l'informativa privacy è vuota; campo esca → risposta neutra senza salvare |
+| `votePollAction` (`participation.ts`) | pubblico, rate limit | un voto per browser e sondaggio (vedi sotto); solo a sondaggio aperto e risposta dello stesso sondaggio |
 | `loginAction` (`admin/auth.ts`) | pubblico, rate limit | apre la sessione; errore generico |
 | `verifyLoginCodeAction` (`admin/auth.ts`) | password già verificata, rate limit | secondo passaggio: codice dell'app o di recupero |
 | `twoFactorAction` (`admin/two-factor.ts`) | utente autenticato, password, rate limit | attiva, disattiva, rigenera i codici di recupero |
@@ -383,6 +386,14 @@ Legenda permessi: **pubblico**; **sessione** = utente attivo; **CM** = `content:
 | `deleteStoryAction` | CM | elimina sezione o tappa |
 | `createCategoryAction`, `renameCategoryAction` | CM | crea o rinomina (slug invariato) |
 | `deleteCategoryAction` | CM | elimina, solo se non usata |
+| `saveNewsAction` | CM | crea notizia o comunicato in `BOZZA` oppure aggiorna (slug bloccato dopo la prima pubblicazione) |
+| `setNewsStatusAction` | CM | pubblica (immagine con alt e diritti) o torna in bozza; la data di pubblicazione resta quella della prima uscita |
+| `deleteNewsAction` | CM | elimina la notizia |
+| `savePollAction` (`admin/participation.ts`) | CM | crea in `BOZZA` oppure aggiorna; dopo l'apertura cambiano solo spiegazione e ultimo giorno |
+| `setPollStatusAction` | CM | apre (non con l'ultimo giorno già passato), chiude o riapre |
+| `deletePollAction` | CM | elimina il sondaggio e i suoi voti |
+| `reviewProposalAction` | PM | stato e nota interna (nel registro solo il cambio di stato) |
+| `deleteProposalAction` | PM | elimina la proposta |
 | `saveCampaignAction` (`admin/management.ts`) | ND | crea o salva bozza (solo `DRAFT`); se oggetto o testo cambiano, la prova precedente non vale più |
 | `deleteCampaignAction` | ND | elimina bozza (solo `DRAFT`) |
 | `sendTestAction` | ND | prova solo all'indirizzo di chi la chiede |
@@ -394,6 +405,8 @@ Legenda permessi: **pubblico**; **sessione** = utente attivo; **CM** = `content:
 | `changeRoleAction` | UM | cambia ruolo; revoca sessioni; deve restare almeno un ADMIN attivo |
 | `setUserStateAction` | UM | attiva o disattiva (revoca sessioni); non si disattiva sé stessi |
 | `resendSetupLinkAction` | UM | nuovo link per impostare la password |
+
+**Voto ai sondaggi.** Al primo voto il server crea il cookie tecnico `agape_votante`: 16 byte casuali, `HttpOnly`, `SameSite=Lax`, `Secure` con `PUBLIC_URL` in https, `Path=/partecipa`, durata un anno. Nel database finisce solo `HMAC(pollId:identificativo)` (`poll_votes.voterHash`, unico per sondaggio), non l'identificativo né l'IP. I risultati sono mostrati solo a chi ha votato e a sondaggio chiuso. Chi svuota i cookie può rivotare: il limite per IP lo contiene, e il sondaggio è dichiarato indicativo.
 
 ---
 
@@ -416,6 +429,8 @@ L'IP (`clientIp`, `src/server/security.ts`) è l'elemento di `X-Forwarded-For` a
 | `reset-ip` | 10 / ora per IP | richiesta reset | messaggio "troppe richieste" |
 | `reset-email` | 3 / ora per email | richiesta reset | silenzioso |
 | `upload` | 300 / ora per utente | `POST /api/admin/media` | `429` con `Retry-After` |
+| `proposal-ip` | 5 / ora per IP | `submitProposalAction` | messaggio "riprova più tardi" |
+| `poll-vote-ip` | 30 / giorno per coppia sondaggio+IP | `votePollAction` | messaggio "riprova domani" |
 | Better Auth (HTTP) | 60 / 60 s | link di reimpostazione (unico endpoint HTTP) | `AUTH_RATE_LIMIT_ENABLED` lo attiva; non tocca i limiti sopra |
 
 Le API di lettura non hanno rate limit applicativo: le protegge solo la cache HTTP.

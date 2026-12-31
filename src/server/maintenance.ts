@@ -5,7 +5,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Pulizia periodica dei dati tecnici di sicurezza (chiamata dal cron):
- * - contatori anti-abuso fermi da oltre un giorno (la finestra più lunga è di un'ora);
+ * - contatori anti-abuso fermi da oltre un giorno (la finestra più lunga, quella dei voti ai sondaggi, è di un giorno);
  * - sessioni scadute;
  * - token di verifica e di reimpostazione password scaduti.
  */

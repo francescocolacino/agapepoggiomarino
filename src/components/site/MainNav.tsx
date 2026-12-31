@@ -7,10 +7,12 @@ import { CloseIcon, InstagramIcon, MenuIcon } from "@/components/ui/Icons";
 
 export const NAV_LINKS = [
   { href: "/", label: "Home" },
+  { href: "/notizie", label: "Notizie" },
   { href: "/eventi", label: "Eventi" },
   { href: "/calendario", label: "Calendario" },
   { href: "/storia", label: "La nostra storia" },
   { href: "/archivio", label: "Archivio" },
+  { href: "/partecipa", label: "Partecipa" },
   { href: "/newsletter", label: "Newsletter" },
 ] as const;
 

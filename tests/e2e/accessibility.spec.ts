@@ -1,13 +1,18 @@
 import { test } from "@playwright/test";
 import { ADMIN_STATE, expectNoA11yViolations } from "./helpers";
 
-const PUBLIC_PAGES = ["/", "/eventi", "/calendario", "/storia", "/archivio", "/newsletter", "/newsletter/disiscrizione", "/privacy", "/cookie", "/pagina-inesistente"];
+const PUBLIC_PAGES = ["/", "/notizie", "/partecipa", "/eventi", "/calendario", "/storia", "/archivio", "/newsletter", "/newsletter/disiscrizione", "/privacy", "/cookie", "/pagina-inesistente"];
 
 const ADMIN_PAGES = [
   "/admin",
   "/admin/eventi",
   "/admin/eventi/nuovo",
   "/admin/archivio",
+  "/admin/notizie",
+  "/admin/notizie/nuova",
+  "/admin/sondaggi",
+  "/admin/sondaggi/nuovo",
+  "/admin/proposte",
   "/admin/media",
   "/admin/storia",
   "/admin/categorie",
@@ -30,12 +35,15 @@ test.describe("accessibilità pubblica (axe, WCAG 2.2 AA)", () => {
   test("axe: pagina evento", async ({ page }) => {
     await page.goto("/eventi");
     await page.locator("article.card h2 a").first().click();
+    // Aspetta la pagina dell'evento: altrimenti axe analizzerebbe ancora l'elenco.
+    await page.waitForURL(/\/eventi\/[^/?#]+$/);
     await expectNoA11yViolations(page, page.url());
   });
 
   test("axe: album con galleria e lightbox aperto", async ({ page }) => {
     await page.goto("/archivio");
     await page.locator("a[href^='/archivio/']").first().click();
+    await page.waitForURL(/\/archivio\/[^/?#]+$/);
     await expectNoA11yViolations(page, `${page.url()} (galleria)`);
     await page.locator("ul.gallery a").first().click();
     await expectNoA11yViolations(page, `${page.url()} (lightbox aperto)`);

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-const STATIC_PAGES = ["/", "/eventi", "/calendario", "/storia", "/archivio", "/newsletter", "/newsletter/disiscrizione", "/privacy", "/cookie"];
+const STATIC_PAGES = ["/", "/notizie", "/partecipa", "/eventi", "/calendario", "/storia", "/archivio", "/newsletter", "/newsletter/disiscrizione", "/privacy", "/cookie"];
 
 test.describe("navigazione pubblica", () => {
   for (const path of STATIC_PAGES) {
@@ -33,10 +33,12 @@ test.describe("navigazione pubblica", () => {
   test("i link del menu principale portano alle pagine giuste", async ({ page }) => {
     const nav = page.getByRole("navigation", { name: "Navigazione principale" });
     const links: [string, RegExp][] = [
+      ["Notizie", /\/notizie$/],
       ["Eventi", /\/eventi$/],
       ["Calendario", /\/calendario$/],
       ["La nostra storia", /\/storia$/],
       ["Archivio", /\/archivio$/],
+      ["Partecipa", /\/partecipa$/],
       ["Newsletter", /\/newsletter$/],
       ["Home", /\/$/],
     ];

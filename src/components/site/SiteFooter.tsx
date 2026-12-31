@@ -75,6 +75,12 @@ export function SiteFooter({ settings }: { settings: SiteSettingsView }) {
               </li>
             ) : null}
             <li>
+              <Link href="/notizie">Notizie e comunicati</Link>
+            </li>
+            <li>
+              <Link href="/partecipa">Partecipa: proposte e sondaggi</Link>
+            </li>
+            <li>
               <Link href="/newsletter">Newsletter</Link>
             </li>
           </ul>

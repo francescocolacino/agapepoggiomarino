@@ -21,6 +21,8 @@ export const publishedAlbumWhere = { status: "PUBBLICATO" } satisfies Prisma.Alb
 
 export const publishedStoryWhere = { status: "PUBBLICATO" } satisfies Prisma.StorySectionWhereInput;
 
+export const publishedNewsWhere = { status: "PUBBLICATO" } satisfies Prisma.NewsPostWhereInput;
+
 /**
  * Un file è pubblico solo se chi l'ha caricato ha confermato i diritti e se è
  * collegato ad almeno un contenuto pubblico o alle impostazioni del sito.
@@ -33,6 +35,7 @@ export const publicMediaWhere = {
     { albumPhotos: { some: { album: publishedAlbumWhere } } },
     { albumCovers: { some: publishedAlbumWhere } },
     { storySections: { some: publishedStoryWhere } },
+    { newsCovers: { some: publishedNewsWhere } },
     { settingsLogo: { some: {} } },
     { settingsHero: { some: {} } },
   ],

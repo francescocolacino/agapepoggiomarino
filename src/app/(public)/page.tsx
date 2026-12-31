@@ -3,6 +3,7 @@ import Link from "next/link";
 import { AlbumCard } from "@/components/site/AlbumCard";
 import { EventCard } from "@/components/site/EventCard";
 import { JsonLd } from "@/components/site/JsonLd";
+import { NewsCard } from "@/components/site/NewsCard";
 import { SubscribeForm } from "@/components/site/NewsletterForms";
 import { NewsletterPolicy } from "@/components/site/NewsletterPolicy";
 import { ArrowRightIcon, InstagramIcon } from "@/components/ui/Icons";
@@ -11,6 +12,8 @@ import { markdownToPlainText, truncate } from "@/lib/text";
 import { absoluteUrl } from "@/server/security";
 import { listPublishedAlbums } from "@/server/services/albums";
 import { listHomeEvents } from "@/server/services/events";
+import { listLatestNews } from "@/server/services/news";
+import { countOpenPolls } from "@/server/services/polls";
 import { getSiteSettings } from "@/server/services/settings";
 import { getPublishedStory } from "@/server/services/story";
 import { pageMetadata, socialImage } from "@/server/seo";
@@ -25,11 +28,13 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function HomePage() {
-  const [settings, events, albums, story] = await Promise.all([
+  const [settings, events, albums, story, news, openPolls] = await Promise.all([
     getSiteSettings(),
     listHomeEvents(),
     listPublishedAlbums({ limit: 3 }),
     getPublishedStory(),
+    listLatestNews(3),
+    countOpenPolls(),
   ]);
   const storyIntro = story.sections[0] ?? null;
   const sameAs = [settings.instagramUrl, settings.facebookUrl, settings.youtubeUrl].filter((u): u is string => Boolean(u));
@@ -108,6 +113,29 @@ export default async function HomePage() {
         </div>
       </section>
 
+      {news.length ? (
+        <section className="section" aria-labelledby="titolo-notizie">
+          <div className="container">
+            <div className="section-head">
+              <div>
+                <h2 id="titolo-notizie">Notizie e comunicati</h2>
+                <p>Le ultime novità e gli avvisi dell&apos;associazione.</p>
+              </div>
+              <Link className="link-arrow" href="/notizie">
+                Tutte le notizie <ArrowRightIcon width={18} height={18} />
+              </Link>
+            </div>
+            <ul className="grid">
+              {news.map((item) => (
+                <li key={item.id}>
+                  <NewsCard news={item} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      ) : null}
+
       {storyIntro ? (
         <section className="section sky" aria-labelledby="titolo-storia">
           <div className="container feature">
@@ -151,6 +179,33 @@ export default async function HomePage() {
           </div>
         </section>
       ) : null}
+
+      <section className="section" aria-labelledby="titolo-partecipa">
+        <div className="container">
+          <div className="participate-band">
+            <div>
+              <h2 id="titolo-partecipa">Partecipa</h2>
+              <p>
+                {openPolls > 0
+                  ? openPolls === 1
+                    ? "C'è un sondaggio aperto: aiutaci a scegliere le prossime attività."
+                    : `Ci sono ${openPolls} sondaggi aperti: aiutaci a scegliere le prossime attività.`
+                  : "Hai un'idea per Poggiomarino? Proponila all'associazione."}
+              </p>
+            </div>
+            <div className="hero-actions">
+              <Link className="btn" href="/partecipa">
+                {openPolls > 1 ? "Vota i sondaggi" : openPolls === 1 ? "Vota il sondaggio" : "Proponi un'iniziativa"}
+              </Link>
+              {openPolls > 0 ? (
+                <Link className="btn secondary" href="/partecipa#titolo-proposte">
+                  Proponi un&apos;iniziativa
+                </Link>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      </section>
 
       <section className="section" aria-labelledby="titolo-newsletter">
         <div className="container">

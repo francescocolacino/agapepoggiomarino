@@ -76,7 +76,7 @@ Regola: nessuna scrittura bypassa i servizi, e ogni servizio di scrittura (dove 
 
 ## 3. Modello dati
 
-Schema: `prisma/schema.prisma`; migrazione iniziale `20261228152051_init`, poi `20261228183926_review_indexes` (indici) e `20261231161205_event_address` (`Event.address`).
+Schema: `prisma/schema.prisma`; migrazione iniziale `20261228152051_init`, poi `20261228183926_review_indexes` (indici) `20261231161205_event_address` (`Event.address`) e `20261231200837_notizie_partecipazione` (notizie, proposte, sondaggi).
 
 | Gruppo | Modelli (tabelle) | Note |
 | --- | --- | --- |
@@ -85,9 +85,11 @@ Schema: `prisma/schema.prisma`; migrazione iniziale `20261228152051_init`, poi `
 | Limiti | `RateLimit` (`auth_rate_limits`) | tabella unica per i contatori applicativi e di Better Auth |
 | Contenuti | `Event`, `Category`, `Album`, `AlbumPhoto`, `StorySection`, `Media`, `SiteSettings` | vedi sezioni 5–8 |
 | Newsletter | `NewsletterSubscriber`, `NewsletterCampaign`, `NewsletterDelivery` | consegna unica per `(campaignId, subscriberId)` |
+| Notizie | `NewsPost` (`news_posts`) | tipo NOTIZIA o COMUNICATO, copertina facoltativa (`SET NULL`) |
+| Partecipazione | `Proposal` (`proposals`), `Poll`, `PollOption`, `PollVote` (`polls`, `poll_options`, `poll_votes`) | voto unico per `(pollId, voterHash)`; opzioni e voti cancellati con il sondaggio |
 | Sistema | `AuditLog` (`audit_logs`) | `metadata` JSON minimo, senza password né token |
 
-Enum: `UserRole` (ADMIN, EDITOR), `UserState` (ACTIVE, DISABLED), `EventStatus` (BOZZA, PUBBLICATO, ANNULLATO, RINVIATO, ARCHIVIATO), `ScheduleKind` (TIMED, ALL_DAY, TIME_TBD, DATE_TBD), `ContentStatus` (BOZZA, PUBBLICATO: album e storia), `StoryKind` (SEZIONE, TAPPA), `SubscriberStatus` (PENDING, CONFIRMED, UNSUBSCRIBED), `CampaignStatus` (DRAFT, SENDING, SENT), `DeliveryState` (PENDING, SENDING, SENT, FAILED, SKIPPED).
+Enum: `UserRole` (ADMIN, EDITOR), `UserState` (ACTIVE, DISABLED), `EventStatus` (BOZZA, PUBBLICATO, ANNULLATO, RINVIATO, ARCHIVIATO), `ScheduleKind` (TIMED, ALL_DAY, TIME_TBD, DATE_TBD), `ContentStatus` (BOZZA, PUBBLICATO: album, storia e notizie), `StoryKind` (SEZIONE, TAPPA), `NewsKind` (NOTIZIA, COMUNICATO), `ProposalStatus` (NUOVA, IN_VALUTAZIONE, ACCOLTA, NON_ACCOLTA, ARCHIVIATA), `PollStatus` (BOZZA, APERTO, CHIUSO), `SubscriberStatus` (PENDING, CONFIRMED, UNSUBSCRIBED), `CampaignStatus` (DRAFT, SENDING, SENT), `DeliveryState` (PENDING, SENDING, SENT, FAILED, SKIPPED).
 
 **Vincoli nella migrazione** (non gestiti da Prisma): coerenza tra `scheduleKind` e date/ore (`events_schedule_chk`); fine non precedente all'inizio (`events_dates_chk`, `events_endtime_chk`); formato `HH:MM` (`events_time_fmt_chk`); stato diverso da BOZZA richiede `publishedAt` (`*_published_chk`); slug in formato `[a-z0-9]+(-[a-z0-9]+)*` (`events`, `albums`, `categories`); dimensioni media positive; singleton `site_settings.id = 1`; email normalizzata; `confirmedAt`/`unsubscribedAt` coerenti con lo stato. La bozza prevedeva `CHECK (startAt <= endAt)` con `timestamptz`: non è più il modello.
 
@@ -183,6 +185,14 @@ Regole centralizzate in `src/server/services/visibility.ts` (`listedEventWhere`,
 - **Impostazioni** (`SiteSettings`, singleton): `DEFAULT_SETTINGS` contiene solo nome, testi della proposta e Instagram indicato nelle specifiche. Contatti, indirizzo e testi legali restano vuoti finché non sono confermati. `consentVersion` vale `"da-definire"` finché non viene impostata.
 - **Newsletter aperta:** `newsletterOpen` è `true` solo se il testo dell'informativa privacy non è vuoto.
 - **Categorie:** lo slug resta invariato al rinomina, così i filtri condivisi funzionano. Si elimina solo se non usata.
+- **Notizie e comunicati** (`src/server/services/news.ts`): come album e storia, bozza → pubblicata; la copertina deve avere alt e diritti confermati; lo slug si blocca alla prima pubblicazione e `publishedAt` resta quello della prima uscita anche dopo un ritiro. La copertina di una notizia pubblicata è servita al pubblico (`publicMediaWhere`).
+
+### 6.1 Partecipazione: proposte e sondaggi
+
+- **Proposte** (`src/server/services/proposals.ts`): il modulo pubblico è aperto solo con un'informativa privacy pubblicata, come la newsletter. Si salvano titolo, descrizione, nome ed email facoltativi, versione e data del consenso. Non sono mai pubbliche e le legge solo l'Admin (`proposals:manage`), perché possono contenere dati personali. Conservazione: 24 mesi dall'invio, poi cancellazione automatica (cron e apertura dell'elenco admin). Nel registro attività solo i cambi di stato.
+- **Sondaggi** (`src/server/services/polls.ts`): bozza → aperto → chiuso, con riapertura. Dopo l'apertura domanda e risposte non cambiano (i voti si riferiscono a quelle); restano modificabili spiegazione e ultimo giorno per votare, che chiude il voto da solo il giorno dopo (ora italiana).
+- **Un voto per browser**, senza registrazione e senza dati personali: il cookie tecnico `agape_votante` (casuale, `HttpOnly`, solo su `/partecipa`, un anno) è creato al primo voto; nel database c'è solo `HMAC(pollId:identificativo)` con vincolo unico per sondaggio, quindi i voti di sondaggi diversi non sono collegabili tra loro. Chi cancella i cookie può rivotare: lo frena il limite `poll-vote-ip` (30 al giorno per sondaggio e IP, con chiave hash). Per questo il sondaggio è presentato come indicativo, non come votazione ufficiale.
+- **Risultati:** visibili solo a chi ha già votato o a sondaggio chiuso, così i primi risultati non orientano il voto. L'area admin li vede sempre.
 
 ---
 
@@ -260,7 +270,8 @@ Matrice unica in `src/lib/permissions.ts`, usata dai controlli server (`src/serv
 
 | Permesso | ADMIN | EDITOR | Applicato in |
 | --- | --- | --- | --- |
-| `content:manage`: eventi, album, storia, immagini, categorie | sì | sì | azioni, route upload, servizi |
+| `content:manage`: eventi, album, storia, notizie, sondaggi, immagini, categorie | sì | sì | azioni, route upload, servizi |
+| `proposals:manage`: proposte dei cittadini | sì | no | `proposals.ts`, pagine `/admin/proposte` |
 | `newsletter:draft`: bozze, prova, conteggi | sì | sì | azioni, `subscriberStats` |
 | `newsletter:send`: invio agli iscritti | sì | no | `startSendAction`, `processBatchAction` |
 | `newsletter:subscribers`: elenco ed esportazione | sì | no | `adminListSubscribers`, export CSV |
@@ -323,9 +334,9 @@ Configurazione in `src/server/auth.ts`, istanza unica per processo.
 
 `writeAudit(db, actor, action, entityType, entityId, metadata?)` (`src/server/audit.ts`). Nella maggior parte dei servizi è nella stessa transazione della modifica. Alcune operazioni lo scrivono dopo, senza transazione (per esempio `setAlbumCover` e la bozza di campagna): lì una modifica riuscita può restare senza traccia se la scrittura del registro fallisce.
 
-Azioni: `event.create|update|status|delete`; `album.create|update|photos.add|photos.remove|cover|publish|unpublish|delete`; `story.create|update|publish|unpublish|delete`; `media.upload|update|delete`; `category.create|rename|delete`; `settings.update|legal`; `user.invite|role|disable|enable|reset-link`; `campaign.create|update|delete|test|send.start`; `newsletter.export`.
+Azioni: `event.create|update|status|delete`; `album.create|update|photos.add|photos.remove|cover|publish|unpublish|delete`; `story.create|update|publish|unpublish|delete`; `media.upload|update|delete`; `category.create|rename|delete`; `settings.update|legal`; `user.invite|role|disable|enable|reset-link`; `campaign.create|update|delete|test|send.start`; `newsletter.export`; `news.create|update|publish|unpublish|delete`; `poll.create|update|open|close|delete`; `proposal.review|delete`.
 
-Non registrati: iscrizioni e disiscrizioni pubbliche, accessi e uscite. Il registro è leggibile solo da ADMIN in `/admin/registro` (50 per pagina). `actorId` diventa `NULL` alla cancellazione dell'utente.
+Non registrati: iscrizioni e disiscrizioni pubbliche, proposte inviate e voti, accessi e uscite. Il registro è leggibile solo da ADMIN in `/admin/registro` (50 per pagina). `actorId` diventa `NULL` alla cancellazione dell'utente.
 
 ---
 

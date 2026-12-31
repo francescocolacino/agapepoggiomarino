@@ -190,6 +190,7 @@ model Media {
   albumCovers   Album[]        @relation("AlbumCover")
   albumPhotos   AlbumPhoto[]
   storySections StorySection[]
+  newsCovers    NewsPost[]     @relation("NewsCover")
   settingsLogo  SiteSettings[] @relation("SettingsLogo")
   settingsHero  SiteSettings[] @relation("SettingsHero")
 
@@ -424,6 +425,128 @@ model NewsletterDelivery {
   @@index([state, createdAt])
   @@index([subscriberId])
   @@map("newsletter_deliveries")
+}
+
+// ---------------------------------------------------------------------------
+// Notizie e comunicati
+// ---------------------------------------------------------------------------
+
+enum NewsKind {
+  NOTIZIA
+  COMUNICATO
+}
+
+model NewsPost {
+  id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// Modificabile solo finché la notizia non è mai stata pubblicata.
+  slug         String        @unique
+  kind         NewsKind      @default(NOTIZIA)
+  title        String
+  /// Testo breve per elenchi, anteprime social e motori di ricerca.
+  summary      String
+  /// Markdown, reso senza HTML grezzo.
+  body         String
+  coverMediaId String?       @db.Uuid
+  coverMedia   Media?        @relation("NewsCover", fields: [coverMediaId], references: [id], onDelete: SetNull)
+  status       ContentStatus @default(BOZZA)
+  /// Data della prima pubblicazione: resta anche se la notizia torna in bozza.
+  publishedAt  DateTime?     @db.Timestamptz(3)
+  createdById  String?
+  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime      @default(now()) @updatedAt @db.Timestamptz(3)
+
+  @@index([status, publishedAt])
+  @@index([coverMediaId])
+  @@map("news_posts")
+}
+
+// ---------------------------------------------------------------------------
+// Partecipazione: proposte dei cittadini e sondaggi
+// ---------------------------------------------------------------------------
+
+enum ProposalStatus {
+  NUOVA
+  IN_VALUTAZIONE
+  ACCOLTA
+  NON_ACCOLTA
+  ARCHIVIATA
+}
+
+/// Proposte inviate dal modulo pubblico. Mai pubblicate automaticamente; si cancellano
+/// 24 mesi dopo l'invio (purgeExpiredProposals).
+model Proposal {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title          String
+  description    String
+  /// Facoltativi: servono solo per rispondere a chi ha inviato la proposta.
+  name           String?
+  email          String?
+  status         ProposalStatus @default(NUOVA)
+  /// Nota interna della redazione, mai pubblica.
+  internalNote   String?
+  /// Versione dell'informativa accettata con l'invio.
+  consentVersion String
+  consentAt      DateTime       @db.Timestamptz(3)
+  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime       @default(now()) @updatedAt @db.Timestamptz(3)
+
+  @@index([status, createdAt])
+  @@index([createdAt])
+  @@map("proposals")
+}
+
+enum PollStatus {
+  BOZZA
+  APERTO
+  CHIUSO
+}
+
+model Poll {
+  id          String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  question    String
+  description String?
+  status      PollStatus @default(BOZZA)
+  /// Ultimo giorno utile per votare (Europe/Rome), facoltativo: dal giorno dopo il sondaggio risulta chiuso.
+  closesOn    DateTime?  @db.Date
+  openedAt    DateTime?  @db.Timestamptz(3)
+  closedAt    DateTime?  @db.Timestamptz(3)
+  createdById String?
+  createdAt   DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime   @default(now()) @updatedAt @db.Timestamptz(3)
+
+  options PollOption[]
+  votes   PollVote[]
+
+  @@index([status, openedAt])
+  @@map("polls")
+}
+
+model PollOption {
+  id       String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  pollId   String     @db.Uuid
+  poll     Poll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  label    String
+  position Int
+  votes    PollVote[]
+
+  @@unique([pollId, position])
+  @@map("poll_options")
+}
+
+/// Un voto per browser e sondaggio. voterHash è un HMAC di sondaggio e identificativo
+/// casuale del browser (cookie tecnico): non contiene dati personali in chiaro.
+model PollVote {
+  id        String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  pollId    String     @db.Uuid
+  poll      Poll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  optionId  String     @db.Uuid
+  option    PollOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
+  voterHash String
+  createdAt DateTime   @default(now()) @db.Timestamptz(3)
+
+  @@unique([pollId, voterHash])
+  @@index([optionId])
+  @@map("poll_votes")
 }
 
 // ---------------------------------------------------------------------------

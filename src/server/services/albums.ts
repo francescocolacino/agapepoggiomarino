@@ -299,6 +299,7 @@ async function deleteUnusedMedia(tx: Tx, mediaIds: string[]) {
           eventCovers: true,
           eventPosters: true,
           storySections: true,
+          newsCovers: true,
           settingsLogo: true,
           settingsHero: true,
         },

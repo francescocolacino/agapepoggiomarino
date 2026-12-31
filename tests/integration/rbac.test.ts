@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { AuthError, type Actor } from "@/server/authz";
-import { albumInputSchema, campaignInputSchema, legalInputSchema, settingsInputSchema, storyInputSchema } from "@/lib/validation";
+import {
+  albumInputSchema, campaignInputSchema, legalInputSchema, newsInputSchema, pollInputSchema, settingsInputSchema, storyInputSchema,
+} from "@/lib/validation";
 import { listAuditLog, createCategory, dashboardCounts } from "@/server/services/admin";
 import { addPhotosToAlbum, adminListAlbums, createAlbum, setAlbumStatus } from "@/server/services/albums";
 import {
@@ -11,6 +13,11 @@ import {
   adminGetCampaign, adminListCampaigns, adminListSubscribers, deleteCampaignDraft, exportConfirmedSubscribersCsv,
   saveCampaignDraft, sendCampaignTest, startCampaignSend, subscriberStats,
 } from "@/server/services/newsletter";
+import { adminListNews, createNews, deleteNews, setNewsStatus, updateNews } from "@/server/services/news";
+import { adminListPolls, createPoll, deletePoll, setPollStatus, updatePoll } from "@/server/services/polls";
+import {
+  adminGetProposal, adminListProposals, countNewProposals, deleteProposal, reviewProposal,
+} from "@/server/services/proposals";
 import { updateLegalTexts, updateSettings } from "@/server/services/settings";
 import { adminListStory, createStory } from "@/server/services/story";
 import { changeUserRole, adminListUsers, inviteUser, resendSetupLink, setUserState } from "@/server/services/users";
@@ -20,6 +27,8 @@ const UUID = "00000000-0000-4000-8000-000000000000";
 const settingsInput = () =>
   settingsInputSchema.parse({ displayName: "Agape Test", heroTitle: "Titolo hero", heroText: "Testo hero introduttivo" });
 const legalInput = () => legalInputSchema.parse({ privacyPolicy: "Informativa", consentVersion: "v1.0" });
+const newsInput = () => newsInputSchema.parse({ kind: "NOTIZIA", title: "Notizia", summary: "Sommario della notizia", body: "Testo" });
+const pollInput = () => pollInputSchema.parse({ question: "Domanda di prova?", options: "Sì\nNo" });
 
 type Case = { name: string; call: (actor: Actor | null) => Promise<unknown> };
 
@@ -36,6 +45,11 @@ const adminOnly: Case[] = [
   { name: "startCampaignSend", call: (a) => startCampaignSend(a, UUID, 1) },
   { name: "listAuditLog", call: (a) => listAuditLog(a) },
   { name: "adminListUsers", call: (a) => adminListUsers(a) },
+  { name: "adminListProposals", call: (a) => adminListProposals(a) },
+  { name: "adminGetProposal", call: (a) => adminGetProposal(a, UUID) },
+  { name: "countNewProposals", call: (a) => countNewProposals(a) },
+  { name: "reviewProposal", call: (a) => reviewProposal(a, UUID, { status: "ACCOLTA", internalNote: null }) },
+  { name: "deleteProposal", call: (a) => deleteProposal(a, UUID) },
 ];
 
 /** Servizi aperti a Editor e Admin: senza utente 401. */
@@ -66,6 +80,16 @@ const staffCases: Case[] = [
   { name: "saveCampaignDraft", call: (a) => saveCampaignDraft(a, null, campaignInputSchema.parse({ subject: "Oggetto", body: "Messaggio di prova" })) },
   { name: "deleteCampaignDraft", call: (a) => deleteCampaignDraft(a, UUID) },
   { name: "sendCampaignTest", call: (a) => sendCampaignTest(a, UUID) },
+  { name: "adminListNews", call: (a) => adminListNews(a) },
+  { name: "createNews", call: (a) => createNews(a, newsInput()) },
+  { name: "updateNews", call: (a) => updateNews(a, UUID, newsInput()) },
+  { name: "setNewsStatus", call: (a) => setNewsStatus(a, UUID, "PUBBLICATO") },
+  { name: "deleteNews", call: (a) => deleteNews(a, UUID) },
+  { name: "adminListPolls", call: (a) => adminListPolls(a) },
+  { name: "createPoll", call: (a) => createPoll(a, pollInput()) },
+  { name: "updatePoll", call: (a) => updatePoll(a, UUID, pollInput()) },
+  { name: "setPollStatus", call: (a) => setPollStatus(a, UUID, "APERTO") },
+  { name: "deletePoll", call: (a) => deletePoll(a, UUID) },
 ];
 
 describe("RBAC: utente non autenticato", () => {

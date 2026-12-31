@@ -156,6 +156,100 @@ export const storyInputSchema = z
 
 export type StoryInput = z.output<typeof storyInputSchema>;
 
+// ---------------------------------------------------------------------------
+// Notizie e comunicati
+// ---------------------------------------------------------------------------
+
+export const NEWS_KINDS = ["NOTIZIA", "COMUNICATO"] as const;
+export type NewsKind = (typeof NEWS_KINDS)[number];
+export const NEWS_KIND_LABELS: Record<NewsKind, string> = { NOTIZIA: "Notizia", COMUNICATO: "Comunicato" };
+
+export const newsInputSchema = z
+  .object({
+    kind: z.enum(NEWS_KINDS, { error: "Scegli se è una notizia o un comunicato." }),
+    title: requiredText("Titolo", 3, 140),
+    slug: optionalSlug,
+    summary: requiredText("Sommario", 10, 280),
+    body: requiredText("Testo", 1, 30_000),
+    coverMediaId: optionalUuid,
+  })
+  .transform((v) => ({ ...v, coverMediaId: v.coverMediaId ?? null }));
+
+export type NewsInput = z.output<typeof newsInputSchema>;
+
+// ---------------------------------------------------------------------------
+// Partecipazione: proposte e sondaggi
+// ---------------------------------------------------------------------------
+
+const optionalEmail = z.preprocess(
+  (v) => (typeof v === "string" ? (v.trim() === "" ? undefined : v.trim().toLowerCase()) : v),
+  z.email("Indirizzo email non valido, ad esempio nome@esempio.it.").max(254).optional(),
+);
+
+/** Campo esca per i bot: deve restare vuoto. */
+const honeypot = z.string().max(0).optional().or(z.literal(""));
+
+export const proposalInputSchema = z
+  .object({
+    title: requiredText("Titolo della proposta", 5, 120),
+    description: requiredText("Descrizione", 20, 3_000),
+    name: text(80),
+    email: optionalEmail,
+    consent: z.preprocess(
+      (v) => v === "on" || v === "true" || v === true,
+      z.literal(true, { error: "Per inviare la proposta devi accettare l'informativa privacy." }),
+    ),
+    website: honeypot,
+  })
+  .transform((v) => ({ title: v.title, description: v.description, name: v.name ?? null, email: v.email ?? null, website: v.website }));
+
+export type ProposalInput = z.output<typeof proposalInputSchema>;
+
+export const PROPOSAL_STATUSES = ["NUOVA", "IN_VALUTAZIONE", "ACCOLTA", "NON_ACCOLTA", "ARCHIVIATA"] as const;
+export type ProposalStatus = (typeof PROPOSAL_STATUSES)[number];
+export const PROPOSAL_STATUS_LABELS: Record<ProposalStatus, string> = {
+  NUOVA: "Nuova",
+  IN_VALUTAZIONE: "In valutazione",
+  ACCOLTA: "Accolta",
+  NON_ACCOLTA: "Non accolta",
+  ARCHIVIATA: "Archiviata",
+};
+
+export const proposalReviewSchema = z
+  .object({
+    status: z.enum(PROPOSAL_STATUSES, { error: "Scegli uno stato." }),
+    internalNote: text(2_000),
+  })
+  .transform((v) => ({ ...v, internalNote: v.internalNote ?? null }));
+
+export const POLL_STATUS_LABELS = { BOZZA: "Bozza", APERTO: "Aperto", CHIUSO: "Chiuso" } as const;
+
+export const POLL_MAX_OPTIONS = 10;
+
+export const pollInputSchema = z
+  .object({
+    question: requiredText("Domanda", 5, 200),
+    description: text(1_000),
+    // Una risposta per riga; le righe vuote si ignorano.
+    options: z.preprocess(
+      (v) => (typeof v === "string" ? v.split(/\r?\n/).map((s) => s.trim()).filter(Boolean) : v),
+      z
+        .array(z.string().max(120, "Ogni risposta può avere al massimo 120 caratteri."), { error: "Inserisci le risposte, una per riga." })
+        .min(2, "Inserisci almeno 2 risposte, una per riga.")
+        .max(POLL_MAX_OPTIONS, `Al massimo ${POLL_MAX_OPTIONS} risposte.`)
+        .refine((list) => new Set(list.map((s) => s.toLowerCase())).size === list.length, "Le risposte devono essere diverse tra loro."),
+    ),
+    closesOn: text(10),
+  })
+  .superRefine((v, ctx) => {
+    if (v.closesOn && !isValidDateKey(v.closesOn)) {
+      ctx.addIssue({ code: "custom", path: ["closesOn"], message: "Data non valida." });
+    }
+  })
+  .transform((v) => ({ ...v, description: v.description ?? null, closesOn: v.closesOn ?? null }));
+
+export type PollInput = z.output<typeof pollInputSchema>;
+
 export const mediaMetaSchema = z.object({
   alt: requiredText("Testo alternativo", 3, 300),
   caption: text(500),
