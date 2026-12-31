@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { fontVariables } from "./fonts";
 import { getEnv } from "@/server/env";
 import { getSiteSettings } from "@/server/services/settings";
 
@@ -35,7 +36,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="it">
+    <html lang="it" className={fontVariables}>
       <head>
         <noscript>
           {/* eslint-disable-next-line @next/next/no-css-tags -- solo senza JavaScript: menu sempre visibile, nessuno script inline */}

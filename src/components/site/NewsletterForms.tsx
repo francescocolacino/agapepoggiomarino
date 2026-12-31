@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useActionState, useEffect, useRef, type ReactNode } from "react";
 import { requestUnsubscribeAction, subscribeAction, unsubscribeAction } from "@/actions/newsletter";
+import { AgapeFigures } from "@/components/site/AgapeFigures";
 import { Checkbox, FormFeedback, Honeypot, SubmitButton, TextField } from "@/components/ui/forms";
 import { initialFormState } from "@/lib/form-state";
 
 /**
- * Iscrizione con consenso esplicito: la casella non è preselezionata e, subito sopra,
+ * Iscrizione con consenso esplicito: la casella non è preselezionata e, subito sotto,
  * l'informativa completa (privacy e cookie) si apre con un clic. Nessuna email di
  * conferma: l'iscrizione è attiva appena inviato il modulo.
  */
@@ -24,9 +25,9 @@ export function SubscribeForm({
   const [state, formAction] = useActionState(subscribeAction, initialFormState);
   const emailId = `${idPrefix}-email`;
   const consentId = `${idPrefix}-consent`;
-  if (state.status === "success") return <Outcome message={state.message ?? "Iscrizione registrata."} />;
+  if (state.status === "success") return <Outcome celebrate message={state.message ?? "Iscrizione registrata."} />;
   return (
-    <form action={formAction} className="form" noValidate>
+    <form action={formAction} className="form nl-form" noValidate>
       <FormFeedback state={state} fieldIds={{ email: emailId, consent: consentId }} />
       <input type="hidden" name="source" value={source} />
       <Honeypot />
@@ -39,33 +40,39 @@ export function SubscribeForm({
         autoComplete="email"
         inputMode="email"
         maxLength={254}
+        placeholder="nome@esempio.it"
         defaultValue={state.values?.email ?? ""}
         error={state.errors?.email}
       />
-      {policy ? (
-        <details className="policy-details">
-          <summary>Leggi come trattiamo i tuoi dati (privacy e cookie)</summary>
-          <div className="policy-text" tabIndex={0} role="region" aria-label="Informativa privacy e cookie">
-            {policy}
-          </div>
-        </details>
-      ) : null}
-      <Checkbox
-        id={consentId}
-        name="consent"
-        defaultChecked={state.values?.consent === "on"}
-        error={state.errors?.consent}
-        label={
-          <>
-            Ho letto e accetto l&apos;<Link href="/privacy">informativa privacy e cookie</Link> e acconsento al trattamento del
-            mio indirizzo email per ricevere la newsletter di Agape. (obbligatorio)
-          </>
-        }
-        hint="Usiamo l'indirizzo solo per la newsletter dell'associazione. In fondo a ogni email trovi il link «Disiscriviti dalla newsletter»."
-      />
-      <div className="form-actions">
-        <SubmitButton pendingLabel="Invio in corso…">Iscriviti</SubmitButton>
+      <div className="nl-consent">
+        <Checkbox
+          id={consentId}
+          name="consent"
+          required
+          defaultChecked={state.values?.consent === "on"}
+          error={state.errors?.consent}
+          label={
+            <>
+              Ho letto l&apos;<Link href="/privacy">informativa privacy</Link> e acconsento a ricevere la newsletter di Agape.
+              (obbligatorio)
+            </>
+          }
+        />
+        {policy ? (
+          <details className="policy-details">
+            <summary>Come trattiamo i tuoi dati</summary>
+            <div className="policy-text" tabIndex={0} role="region" aria-label="Informativa privacy e cookie">
+              {policy}
+            </div>
+          </details>
+        ) : null}
       </div>
+      <SubmitButton className="btn nl-submit" pendingLabel="Un attimo…">
+        Iscriviti
+        <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+          <path d="M3 10h13M11 5l5 5-5 5" />
+        </svg>
+      </SubmitButton>
     </form>
   );
 }
@@ -74,12 +81,17 @@ export function SubscribeForm({
  * Messaggio finale che sostituisce un modulo: riceve il focus, così chi usa uno screen
  * reader lo sente subito e il focus non resta sul pulsante appena rimosso.
  */
-function Outcome({ message, children }: { message: string; children?: ReactNode }) {
+function Outcome({ message, celebrate, children }: { message: string; celebrate?: boolean; children?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => ref.current?.focus(), []);
   return (
     <div className="stack">
-      <div ref={ref} tabIndex={-1} className="notice success">
+      <div ref={ref} tabIndex={-1} className={celebrate ? "notice success nl-done" : "notice success"}>
+        {celebrate ? (
+          <svg viewBox="40 200 900 580" aria-hidden="true" focusable="false">
+            <AgapeFigures play="intro" />
+          </svg>
+        ) : null}
         <p>{message}</p>
       </div>
       {children}

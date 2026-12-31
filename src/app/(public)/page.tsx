@@ -4,8 +4,8 @@ import { AlbumCard } from "@/components/site/AlbumCard";
 import { EventCard } from "@/components/site/EventCard";
 import { JsonLd } from "@/components/site/JsonLd";
 import { NewsCard } from "@/components/site/NewsCard";
-import { SubscribeForm } from "@/components/site/NewsletterForms";
-import { NewsletterPolicy } from "@/components/site/NewsletterPolicy";
+import { HeroFigures } from "@/components/site/HeroFigures";
+import { NewsletterPanel } from "@/components/site/NewsletterPanel";
 import { ArrowRightIcon, InstagramIcon } from "@/components/ui/Icons";
 import { BrandPlaceholder, Picture } from "@/components/ui/Picture";
 import { markdownToPlainText, truncate } from "@/lib/text";
@@ -72,8 +72,7 @@ export default async function HomePage() {
           </div>
         ) : (
           <div className="hero-visual placeholder">
-            {/* eslint-disable-next-line @next/next/no-img-element -- logo originale come segnaposto, decorativo */}
-            <img src="/brand/logo-agape.webp" width={694} height={410} alt="" fetchPriority="high" />
+            <HeroFigures />
           </div>
         )}
       </section>
@@ -209,24 +208,20 @@ export default async function HomePage() {
 
       <section className="section" aria-labelledby="titolo-newsletter">
         <div className="container">
-          <div className="newsletter-box">
-            <div>
-              <h2 id="titolo-newsletter">Resta in contatto</h2>
-              <p>Ricevi notizie sugli eventi e sulle iniziative di Agape.</p>
-            </div>
-            {settings.newsletterOpen ? (
-              <SubscribeForm
-                source="home"
-                idPrefix="home-nl"
-                policy={<NewsletterPolicy privacyPolicy={settings.privacyPolicy} cookiePolicy={settings.cookiePolicy} />}
-              />
-            ) : (
+          {settings.newsletterOpen ? (
+            <NewsletterPanel settings={settings} source="home" idPrefix="home-nl" headingId="titolo-newsletter" />
+          ) : (
+            <div className="newsletter-box">
+              <div>
+                <h2 id="titolo-newsletter">Resta in contatto</h2>
+                <p>Ricevi notizie sugli eventi e sulle iniziative di Agape.</p>
+              </div>
               <p className="notice">
                 Le iscrizioni alla newsletter apriranno a breve.
                 {settings.instagramUrl ? " Nel frattempo puoi seguirci su Instagram." : ""}
               </p>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </section>
     </>

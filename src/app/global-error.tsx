@@ -1,11 +1,12 @@
 "use client";
 
 import "./globals.css";
+import { fontVariables } from "./fonts";
 
 /** Ultima rete di sicurezza: errore nel layout principale (es. database non raggiungibile). */
 export default function GlobalError({ retry }: { error: unknown; retry: () => void }) {
   return (
-    <html lang="it">
+    <html lang="it" className={fontVariables}>
       <body>
         <main id="main" className="auth-page">
           <div className="auth-card" role="alert">

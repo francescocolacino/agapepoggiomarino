@@ -22,16 +22,16 @@ test.describe("newsletter: iscrizione con consenso esplicito", () => {
 
   test("informativa completa apribile, iscrizione immediata e disiscrizione", async ({ page }) => {
     await page.goto("/newsletter");
-    // L'informativa privacy e cookie si apre con un clic, prima della casella del consenso.
+    // L'informativa privacy e cookie si apre con un clic, accanto alla casella del consenso.
     const policy = page.getByRole("region", { name: "Informativa privacy e cookie" });
     await expect(policy).toBeHidden();
-    await page.getByText("Leggi come trattiamo i tuoi dati (privacy e cookie)").click();
+    await page.getByText("Come trattiamo i tuoi dati").click();
     await expect(policy).toBeVisible();
     await expect(policy.getByRole("heading", { name: "Informativa privacy" })).toBeVisible();
 
     await page.getByLabel(/^Indirizzo email/).fill(email);
-    await expect(page.getByLabel(/^Ho letto e accetto/)).not.toBeChecked();
-    await page.getByLabel(/^Ho letto e accetto/).check();
+    await expect(page.getByLabel(/^Ho letto/)).not.toBeChecked();
+    await page.getByLabel(/^Ho letto/).check();
     await page.getByRole("button", { name: "Iscriviti" }).click();
     // Nessuna email di conferma: l'iscrizione è attiva subito e il messaggio sostituisce il modulo.
     const outcome = page.getByText(/Grazie, sei iscritto alla newsletter di Agape!/);
