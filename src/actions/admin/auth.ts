@@ -33,6 +33,7 @@ export async function loginAction(_prev: FormState, formData: FormData): Promise
   }
 
   const requestHeaders = await headers();
+  let needsCode = false;
   try {
     // Le chiamate dirette a auth.api non passano dal limitatore HTTP di Better Auth: limiti propri per IP, email+IP ed email.
     const ip = clientIp(requestHeaders);
@@ -44,7 +45,9 @@ export async function loginAction(_prev: FormState, formData: FormData): Promise
     if (!byIp.allowed || !byEmailIp.allowed || !byEmail.allowed) {
       return { status: "error", message: "Troppi tentativi di accesso. Attendi qualche minuto e riprova.", values };
     }
-    await getAuth().api.signInEmail({ body: { email, password }, headers: requestHeaders });
+    const result = await getAuth().api.signInEmail({ body: { email, password }, headers: requestHeaders });
+    // Password corretta ma verifica in due passaggi attiva: nessuna sessione finché non arriva il codice.
+    needsCode = "twoFactorRedirect" in result && result.twoFactorRedirect === true;
   } catch (error) {
     if (isAPIError(error)) {
       // Messaggio unico: non rivela se l'account esiste o è disattivato.
@@ -52,7 +55,39 @@ export async function loginAction(_prev: FormState, formData: FormData): Promise
     }
     return actionError(error, values);
   }
-  redirect(next);
+  redirect(needsCode ? `/admin/login/verifica?next=${encodeURIComponent(next)}` : next);
+}
+
+/** Secondo passaggio dell'accesso: codice dell'app di autenticazione oppure codice di recupero. */
+export async function verifyLoginCodeAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const next = safeNext(formData.get("next"));
+  const recovery = formData.get("method") === "recupero";
+  const code = String(formData.get("code") ?? "").replace(/\s+/g, "");
+  if (recovery ? !code : !/^\d{6}$/.test(code)) {
+    return { status: "error", errors: { code: recovery ? "Inserisci un codice di recupero." : "Inserisci le 6 cifre mostrate dall'app." } };
+  }
+  let expired = false;
+  try {
+    const requestHeaders = await headers();
+    const byIp = await consumeRateLimit("login-2fa-ip", clientIp(requestHeaders), RULES.twoFactorIp);
+    if (!byIp.allowed) return { status: "error", message: "Troppi tentativi. Attendi qualche minuto e riprova." };
+    const api = getAuth().api;
+    if (recovery) await api.verifyBackupCode({ body: { code }, headers: requestHeaders });
+    else await api.verifyTOTP({ body: { code }, headers: requestHeaders });
+  } catch (error) {
+    if (!isAPIError(error)) return actionError(error);
+    switch (error.body?.code) {
+      case "INVALID_CODE":
+      case "INVALID_BACKUP_CODE":
+        return { status: "error", errors: { code: recovery ? "Codice non valido o già usato." : "Codice non corretto: controlla l'app e riprova." } };
+      case "ACCOUNT_TEMPORARILY_LOCKED":
+        return { status: "error", message: "Troppi codici errati: per sicurezza l'accesso è sospeso per 15 minuti." };
+      default:
+        // Tempo scaduto, troppi tentativi o verifica azzerata nel frattempo: si riparte dalla password.
+        expired = true;
+    }
+  }
+  redirect(expired ? "/admin/login?verifica=scaduta" : next);
 }
 
 export async function logoutAction() {

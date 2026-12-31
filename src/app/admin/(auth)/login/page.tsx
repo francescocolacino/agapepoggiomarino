@@ -27,6 +27,11 @@ export default async function LoginPage({ searchParams }: PageProps<"/admin/logi
           </div>
         ) : null}
       </div>
+      {param(sp, "verifica") === "scaduta" ? (
+        <div className="notice warning" role="alert">
+          <p>La verifica non è stata completata in tempo o ci sono stati troppi tentativi. Accedi di nuovo.</p>
+        </div>
+      ) : null}
       <LoginForm next={param(sp, "next", 200) || "/admin"} />
       <p className="auth-links">
         <Link href="/admin/password-dimenticata">Password dimenticata?</Link>

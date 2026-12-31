@@ -110,6 +110,36 @@ export async function setUserState(actor: Actor | null, userId: string, state: "
   });
 }
 
+/** Toglie la verifica in due passaggi e chiude le sessioni: al prossimo accesso basta la password. */
+export async function clearTwoFactor(tx: Tx, userId: string) {
+  await tx.twoFactor.deleteMany({ where: { userId } });
+  await tx.user.update({ where: { id: userId }, data: { twoFactorEnabled: false } });
+  await tx.session.deleteMany({ where: { userId } });
+}
+
+/** Per chi ha perso telefono e codici di recupero. Sul proprio account si passa da «Il mio account», con la password. */
+export async function resetUserTwoFactor(actor: Actor | null, userId: string) {
+  assertCan(actor, "users:manage");
+  if (userId === actor.id) {
+    throw new ServiceError("FORBIDDEN_STATE", "Gestisci la tua verifica in due passaggi da «Il mio account».");
+  }
+  await prisma.$transaction(async (tx) => {
+    const user = await tx.user.findUnique({ where: { id: userId }, select: { twoFactorEnabled: true } });
+    if (!user) throw notFound("Utente");
+    if (!user.twoFactorEnabled) return;
+    await clearTwoFactor(tx, userId);
+    await writeAudit(tx, actor, "user.mfa-reset", "User", userId);
+  });
+}
+
+/** Stato della verifica in due passaggi del proprio account, con i codici di recupero ancora utilizzabili. */
+export async function ownTwoFactorStatus(actor: Actor): Promise<{ enabled: boolean; recoveryCodesLeft: number }> {
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: actor.id }, select: { twoFactorEnabled: true } });
+  if (!user.twoFactorEnabled) return { enabled: false, recoveryCodesLeft: 0 };
+  const { backupCodes } = await getAuth().api.viewBackupCodes({ body: { userId: actor.id } });
+  return { enabled: true, recoveryCodesLeft: backupCodes.length };
+}
+
 export async function resendSetupLink(actor: Actor | null, userId: string) {
   assertCan(actor, "users:manage");
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, state: true } });

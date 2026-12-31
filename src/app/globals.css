@@ -2038,6 +2038,28 @@ body:has(dialog[open]) {
   text-align: center;
 }
 
+.mfa-qr {
+  display: block;
+  width: 220px;
+  max-width: 100%;
+  height: auto;
+  background: #fff;
+}
+
+.mfa-key {
+  font-family: ui-monospace, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+.mfa-codes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 6px 18px;
+  padding: 0;
+  list-style: none;
+  font-family: ui-monospace, Consolas, monospace;
+}
+
 .progress {
   width: 100%;
   height: 12px;

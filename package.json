@@ -19,6 +19,7 @@
     "db:reset": "prisma migrate reset",
     "admin:create": "tsx --tsconfig scripts/tsconfig.json scripts/create-admin.ts",
     "admin:bootstrap": "tsx --tsconfig scripts/tsconfig.json scripts/bootstrap-admin.ts",
+    "admin:reset-mfa": "tsx --tsconfig scripts/tsconfig.json scripts/reset-mfa.ts",
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
@@ -47,6 +48,7 @@
     "sharp": "^0.35.6",
     "tsx": "^4.23.16",
     "unified": "^11.0.5",
+    "uqr": "^0.1.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {

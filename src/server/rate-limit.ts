@@ -14,6 +14,10 @@ export const RULES = {
   // …mentre un tetto più largo per singolo account frena gli attacchi distribuiti
   // senza permettere a un estraneo di bloccare l'accesso con pochi tentativi.
   loginEmail: { max: 50, windowSeconds: 60 * 60 },
+  // Secondo passaggio dell'accesso (si somma ai limiti del plugin twoFactor).
+  twoFactorIp: { max: 30, windowSeconds: 15 * 60 },
+  // Conferma della password nelle impostazioni della verifica in due passaggi.
+  twoFactorSettings: { max: 10, windowSeconds: 15 * 60 },
   passwordResetIp: { max: 10, windowSeconds: 60 * 60 },
   passwordResetEmail: { max: 3, windowSeconds: 60 * 60 },
   upload: { max: 300, windowSeconds: 60 * 60 },

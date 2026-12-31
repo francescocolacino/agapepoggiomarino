@@ -81,7 +81,7 @@ Schema: `prisma/schema.prisma`; migrazione iniziale `20261228152051_init`, poi `
 | Gruppo | Modelli (tabelle) | Note |
 | --- | --- | --- |
 | Auth | `User`, `Session`, `Account`, `Verification` (`users`, `sessions`, …) | tabelle di Better Auth; `User` ha `role` e `state` |
-| Auth | `TwoFactor` (`two_factors`), `User.twoFactorEnabled` | **inutilizzate**: il plugin 2FA non è configurato |
+| Auth | `TwoFactor` (`two_factors`), `User.twoFactorEnabled` | verifica in due passaggi (sezione 10); segreto e codici di recupero cifrati |
 | Limiti | `RateLimit` (`auth_rate_limits`) | tabella unica per i contatori applicativi e di Better Auth |
 | Contenuti | `Event`, `Category`, `Album`, `AlbumPhoto`, `StorySection`, `Media`, `SiteSettings` | vedi sezioni 5–8 |
 | Newsletter | `NewsletterSubscriber`, `NewsletterCampaign`, `NewsletterDelivery` | consegna unica per `(campaignId, subscriberId)` |
@@ -291,7 +291,8 @@ Configurazione in `src/server/auth.ts`, istanza unica per processo.
 - La richiesta di recupero password invia l'email dopo la risposta (`after()`): il tempo di risposta non rivela se l'account esiste. Gli account disattivati non ricevono link.
 - Cron: elimina sessioni e token scaduti e i contatori anti-abuso vecchi (`src/server/maintenance.ts`).
 - Plugin `nextCookies()` come ultimo elemento, per impostare i cookie dalle Server Action.
-- **2FA non attiva:** la specifica la raccomanda per gli ADMIN, ma il plugin non è configurato. `TwoFactor` e `twoFactorEnabled` sono inutilizzati.
+- **Verifica in due passaggi:** plugin `twoFactor` (TOTP, 6 cifre ogni 30 secondi, 10 codici di recupero monouso), facoltativa. Con la verifica attiva `signInEmail` non crea la sessione ma una richiesta di 10 minuti (cookie firmato); `/admin/login/verifica` la completa. Limiti: 5 codici errati per accesso, 10 di fila sospendono l'account 15 minuti, più un limite per IP. Attivazione, nuovi codici e disattivazione richiedono la password (`src/actions/admin/two-factor.ts`). Nessuna opzione «dispositivo attendibile».
+- **Sessione sostituita dentro una server action** (cambio password, attivazione della verifica): `getCurrentActor` legge i cookie da `cookies()`, non da `headers()`, che conserva quelli della richiesta originale; altrimenti la pagina ridisegnata rimanderebbe al login.
 
 ---
 
@@ -365,7 +366,7 @@ I vincoli aggiunti a mano (sezione 3) sono nella migrazione iniziale: una modifi
 | --- | --- | --- | --- |
 | Unit | `tests/unit/` (6 file, 130 test) | date, regole evento, permessi, testo, validazione, iCalendar | senza database |
 | Integration | `tests/integration/` (10 file, 180 test) | servizi su database reale: eventi (anche passati, indirizzo, feed `.ics`), album, media (anche anteprime social), newsletter, campagne, utenti, RBAC, admin, sicurezza | `setup.ts` svuota le tabelle; `fileParallelism: false` |
-| E2E | `tests/e2e/` (7 spec, 62 test), `playwright.config.ts` | accessibilità axe (WCAG 2.2 AA), login admin, pubblicazione evento, upload, navigazione e menu mobile, newsletter, fuso orario | `server.mjs` prepara il database `agape_e2e`, compila e avvia su `:3100` con `MAIL_DRIVER=log`. Su questo PC il Chromium di Playwright non è installato: usare `E2E_BROWSER_CHANNEL=chrome` (Chrome di sistema) |
+| E2E | `tests/e2e/` (8 spec, 63 test), `playwright.config.ts` | accessibilità axe (WCAG 2.2 AA), login admin, pubblicazione evento, upload, navigazione e menu mobile, newsletter, fuso orario | `server.mjs` prepara il database `agape_e2e`, compila e avvia su `:3100` con `MAIL_DRIVER=log`. Su questo PC il Chromium di Playwright non è installato: usare `E2E_BROWSER_CHANNEL=chrome` (Chrome di sistema) |
 
 Comandi: `npm test`, `npm run test:unit`, `npm run test:integration`, `npm run test:e2e`, `npm run lint`, `npm run typecheck`, `npm run build`.
 
@@ -375,7 +376,7 @@ Ultima esecuzione completa (31 dicembre 2026): typecheck e lint senza errori; vi
 
 ## 16. Decisioni e alternative scartate
 
-- **Better Auth** invece di una soluzione propria o di Auth.js: hash e sessioni già a posto. Resta da configurare la 2FA.
+- **Better Auth** invece di una soluzione propria o di Auth.js: hash e sessioni già a posto.
 - **Prisma 7 con adattatore `pg`**: schema leggibile, migrazioni versionate; i vincoli non gestiti da Prisma sono nella migrazione.
 - **Date locali** (`DATE` + `HH:MM`) invece di `timestamptz`: nessuno spostamento di giorno o ora. Scartato: salvare tutto in UTC e convertire in lettura, perché la redazione ragiona in ora locale.
 - **Niente redirect degli slug:** scartato `EventSlugRedirect`. Lo slug si blocca alla prima pubblicazione.
@@ -394,7 +395,7 @@ Ultima esecuzione completa (31 dicembre 2026): typecheck e lint senza errori; vi
 
 ## 17. Limiti noti e punti aperti
 
-- 2FA non attiva (sezione 10), anche se la specifica la raccomanda per gli ADMIN: va attivata prima di mettere in linea l'area admin (`docs/OPERAZIONI.md`).
+- La verifica in due passaggi non è obbligatoria per gli ADMIN (sezione 10). Un codice TOTP già usato resta valido fino alla sua scadenza (circa un minuto): Better Auth non ne impedisce il riuso, ma serve comunque la password.
 - Originali con EXIF e GPS ancora presenti nell'area privata (sezione 7): decidere se rimuoverli prima di salvare l'originale.
 - Diritti revocati dopo la pubblicazione: l'immagine sparisce dalle viste pubbliche, i contenuti restano pubblicati senza immagine.
 - Invio newsletter: possibile doppio invio solo se il processo cade tra invio e salvataggio (sezione 8).

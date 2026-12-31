@@ -2,6 +2,7 @@ import "server-only";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
+import { twoFactor } from "better-auth/plugins";
 import { prisma } from "./db";
 import { getEnv } from "./env";
 import { sendMail } from "./mail";
@@ -13,6 +14,8 @@ import { passwordResetEmail } from "./mail/templates";
  * - Registrazione pubblica disattivata: gli account li crea un amministratore
  *   (src/server/services/users.ts) o lo script `npm run admin:create`.
  * - Un utente disattivato non può aprire nuove sessioni.
+ * - Verifica in due passaggi (TOTP + codici di recupero): chi l'ha attivata non ottiene
+ *   una sessione con la sola password. Segreti e codici sono cifrati con BETTER_AUTH_SECRET.
  * - cookieCache disattivata: un cambio di ruolo vale dalla richiesta successiva.
  */
 
@@ -75,7 +78,16 @@ function createAuth() {
       },
     },
     // nextCookies deve restare l'ultimo plugin: imposta i cookie dalle server action.
-    plugins: [nextCookies()],
+    plugins: [
+      twoFactor({
+        issuer: "Agape Poggiomarino",
+        // Tempo per inserire il codice dopo la password; 5 tentativi per accesso.
+        twoFactorCookieMaxAge: 60 * 10,
+        // Oltre i tentativi per accesso: 10 codici errati di fila bloccano l'account per 15 minuti.
+        accountLockout: { enabled: true, maxFailedAttempts: 10, durationSeconds: 60 * 15 },
+      }),
+      nextCookies(),
+    ],
   });
 }
 

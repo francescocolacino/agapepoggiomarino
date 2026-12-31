@@ -42,6 +42,10 @@ const ACTIONS: Record<string, string> = {
   "user.role": "Ruolo cambiato",
   "user.disable": "Utente disattivato",
   "user.enable": "Utente riattivato",
+  "user.mfa-enable": "Verifica in due passaggi attivata",
+  "user.mfa-disable": "Verifica in due passaggi disattivata",
+  "user.mfa-codes": "Codici di recupero rigenerati",
+  "user.mfa-reset": "Verifica in due passaggi azzerata",
 };
 
 export default async function AuditLogPage({ searchParams }: PageProps<"/admin/registro">) {

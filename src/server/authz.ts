@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { can, type Permission, type Role } from "@/lib/permissions";
 import { getAuth } from "./auth";
@@ -36,7 +36,12 @@ export async function actorFromHeaders(requestHeaders: Headers): Promise<Actor |
 }
 
 export const getCurrentActor = cache(async (): Promise<Actor | null> => {
-  return actorFromHeaders(await headers());
+  // headers() conserva i cookie della richiesta originale. Se una server action ha appena sostituito
+  // la sessione (cambio password, verifica in due passaggi), la pagina ridisegnata nella stessa
+  // risposta deve usare il cookie nuovo, che si legge solo da cookies().
+  const requestHeaders = new Headers(await headers());
+  requestHeaders.set("cookie", (await cookies()).toString());
+  return actorFromHeaders(requestHeaders);
 });
 
 export function assertCan(actor: Actor | null, permission?: Permission): asserts actor is Actor {

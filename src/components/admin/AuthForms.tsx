@@ -6,6 +6,7 @@ import {
   loginAction,
   requestPasswordResetAction,
   resetPasswordAction,
+  verifyLoginCodeAction,
 } from "@/actions/admin/auth";
 import { FormFeedback, SubmitButton, TextField } from "@/components/ui/forms";
 import { initialFormState } from "@/lib/form-state";
@@ -34,6 +35,30 @@ export function LoginForm({ next }: { next: string }) {
         error={state.errors?.password}
       />
       <SubmitButton pendingLabel="Accesso in corso…">Accedi</SubmitButton>
+    </form>
+  );
+}
+
+/** Secondo passaggio dell'accesso; `recovery` usa un codice di recupero al posto dell'app. */
+export function LoginCodeForm({ next, recovery }: { next: string; recovery: boolean }) {
+  const [state, formAction] = useActionState(verifyLoginCodeAction, initialFormState);
+  return (
+    <form action={formAction} className="form" noValidate>
+      <FormFeedback state={state} />
+      <input type="hidden" name="next" value={next} />
+      <input type="hidden" name="method" value={recovery ? "recupero" : "app"} />
+      <TextField
+        name="code"
+        label={recovery ? "Codice di recupero" : "Codice di verifica"}
+        hint={recovery ? "Distingue maiuscole e minuscole. Ogni codice vale una sola volta." : "Le 6 cifre mostrate dall'app di autenticazione."}
+        required
+        inputMode={recovery ? "text" : "numeric"}
+        autoComplete={recovery ? "off" : "one-time-code"}
+        autoCapitalize="none"
+        spellCheck={false}
+        error={state.errors?.code}
+      />
+      <SubmitButton pendingLabel="Verifica in corso…">Verifica e accedi</SubmitButton>
     </form>
   );
 }

@@ -261,7 +261,9 @@ Consigliato prima della messa in linea e per provare gli aggiornamenti:
 
 ## 10. Sicurezza dell'area amministrativa
 
-- **Autenticazione a due fattori (MFA):** consigliata dalla specifica per gli Amministratori, **non ancora attiva**. Lo schema del database la prevede (`two_factors`); va attivato il plugin `twoFactor` di Better Auth con le pagine di configurazione e verifica. Da fare prima di dare accesso a più persone.
+- **Verifica in due passaggi (MFA):** ogni persona la attiva da «Il mio account» con un'app di autenticazione e conserva i 10 codici di recupero. È facoltativa ma consigliata: tutti gli Amministratori dovrebbero attivarla prima della messa in linea (la colonna «Due passaggi» in `/admin/utenti` mostra chi l'ha fatto).
+- **Telefono perso:** si entra con un codice di recupero. Se mancano anche quelli, un altro Amministratore usa «Azzera verifica in due passaggi» in `/admin/utenti`, dopo aver verificato di persona chi fa la richiesta. Se l'unico Amministratore è rimasto fuori: `npm run admin:reset-mfa -- --email indirizzo@dominio.it` sul server.
+- **`BETTER_AUTH_SECRET` deve restare stabile:** cifra anche i segreti della verifica in due passaggi. Se cambia, chi l'ha attivata non supera più il secondo passaggio finché non viene azzerata.
 - Password di almeno 12 caratteri; account personali (mai condivisi); disattivare subito chi lascia l'associazione (Utenti → Disattiva: chiude le sessioni).
 - Deve restare sempre almeno un Amministratore attivo (il sistema lo impone).
 - Il registro attività (`/admin/registro`) traccia pubblicazioni, invii, esportazioni e modifiche agli utenti.
@@ -279,6 +281,6 @@ Da completare **con conferma dell'associazione**:
 - [ ] Informativa privacy e cookie approvate e pubblicate; versione dell'informativa impostata.
 - [ ] Contatti, link social, testi della storia e foto: solo dati ufficiali forniti dall'associazione, con diritti e consensi confermati (in particolare per i minori).
 - [ ] Nessun contenuto dimostrativo nel database di produzione.
-- [ ] Account amministratori personali creati; MFA attivata (sezione 10).
+- [ ] Account amministratori personali creati; verifica in due passaggi attivata da tutti gli Amministratori (sezione 10).
 - [ ] SPF, DKIM, DMARC configurati e prova di invio riuscita (sezione 8).
 - [ ] `NEWSLETTER_SENDING_ENABLED=true` **solo** dopo l'approvazione del primo invio reale.

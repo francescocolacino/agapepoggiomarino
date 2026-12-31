@@ -22,7 +22,7 @@ import {
   startCampaignSend,
 } from "@/server/services/newsletter";
 import { updateLegalTexts, updateSettings } from "@/server/services/settings";
-import { changeUserRole, inviteUser, resendSetupLink, setUserState } from "@/server/services/users";
+import { changeUserRole, inviteUser, resendSetupLink, resetUserTwoFactor, setUserState } from "@/server/services/users";
 
 /**
  * Azioni riservate: newsletter, impostazioni, utenti. I permessi sono verificati
@@ -183,6 +183,17 @@ export async function setUserStateAction(_prev: FormState, fd: FormData): Promis
     await setUserState(actor, id(fd), state);
     revalidatePath("/admin/utenti");
     return { status: "success", message: state === "ACTIVE" ? "Account riattivato." : "Account disattivato e sessioni chiuse." };
+  } catch (error) {
+    return actionError(error);
+  }
+}
+
+export async function resetTwoFactorAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const actor = await requireActor("users:manage");
+    await resetUserTwoFactor(actor, id(fd));
+    revalidatePath("/admin/utenti");
+    return { status: "success", message: "Verifica in due passaggi azzerata e sessioni chiuse." };
   } catch (error) {
     return actionError(error);
   }

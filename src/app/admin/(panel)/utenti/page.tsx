@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { resendSetupLinkAction, setUserStateAction } from "@/actions/admin/management";
+import { resendSetupLinkAction, resetTwoFactorAction, setUserStateAction } from "@/actions/admin/management";
 import { ActionButton } from "@/components/admin/ActionButton";
 import { AdminTitle, formatStamp } from "@/components/admin/AdminUi";
 import { InviteUserForm, RoleForm } from "@/components/admin/ManagementForms";
@@ -39,6 +39,7 @@ export default async function UsersPage() {
                 <th scope="col">Persona</th>
                 <th scope="col">Ruolo</th>
                 <th scope="col">Stato</th>
+                <th scope="col">Due passaggi</th>
                 <th scope="col">Creato</th>
                 <th scope="col">Azioni</th>
               </tr>
@@ -55,6 +56,7 @@ export default async function UsersPage() {
                     </td>
                     <td>{self ? `${ROLE_LABELS[u.role]} (sei tu)` : <RoleForm id={u.id} role={u.role} name={u.name} />}</td>
                     <td>{active ? "Attivo" : "Disattivato"}</td>
+                    <td>{u.twoFactorEnabled ? "Attiva" : "Non attiva"}</td>
                     <td>{formatStamp(u.createdAt)}</td>
                     <td>
                       {self ? (
@@ -78,6 +80,20 @@ export default async function UsersPage() {
                           />
                           {active ? (
                             <ActionButton action={resendSetupLinkAction} fields={{ id: u.id }} label="Invia link per la password" />
+                          ) : null}
+                          {u.twoFactorEnabled ? (
+                            <ActionButton
+                              action={resetTwoFactorAction}
+                              fields={{ id: u.id }}
+                              label="Azzera verifica in due passaggi"
+                              danger
+                              confirm={{
+                                title: `Azzerare la verifica di ${u.name}?`,
+                                message:
+                                  "Fallo solo se ha perso il telefono e i codici di recupero, dopo aver verificato di persona che la richiesta sia sua. Fino alla nuova attivazione basterà la password.",
+                                confirmLabel: "Azzera",
+                              }}
+                            />
                           ) : null}
                         </div>
                       )}

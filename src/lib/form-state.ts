@@ -20,3 +20,11 @@ export function formValues(formData: FormData, exclude: string[] = []): Record<s
   }
   return out;
 }
+
+/** Stato del pannello «Verifica in due passaggi». */
+export type TwoFactorState = FormState & {
+  /** Attivazione in corso: QR code (data URI) e chiave da digitare a mano. */
+  setup?: { qr: string; key: string };
+  /** Mostrati una sola volta, subito dopo la creazione. */
+  recoveryCodes?: string[];
+};

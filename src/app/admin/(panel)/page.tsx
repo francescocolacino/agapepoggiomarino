@@ -9,17 +9,24 @@ import { dashboardCounts } from "@/server/services/admin";
 import { listUpcomingEvents } from "@/server/services/events";
 import { isSendingEnabled } from "@/server/services/newsletter";
 import { getSiteSettings } from "@/server/services/settings";
+import { ownTwoFactorStatus } from "@/server/services/users";
 
 export const metadata: Metadata = { title: "Panoramica" };
 
 export default async function DashboardPage({ searchParams }: PageProps<"/admin">) {
   const sp = await searchParams;
   const actor = await requirePageActor("content:manage");
-  const [counts, settings, upcoming] = await Promise.all([dashboardCounts(actor), getSiteSettings(), listUpcomingEvents({ limit: 5 })]);
+  const [counts, settings, upcoming, twoFactor] = await Promise.all([
+    dashboardCounts(actor),
+    getSiteSettings(),
+    listUpcomingEvents({ limit: 5 }),
+    ownTwoFactorStatus(actor),
+  ]);
   const isAdmin = can(actor.role, "settings:manage");
 
   // Cose da completare prima di aprire il sito al pubblico: nessun dato viene inventato.
   const todo: { text: string; href?: string }[] = [];
+  if (isAdmin && !twoFactor.enabled) todo.push({ text: "Proteggi il tuo account con la verifica in due passaggi.", href: "/admin/account#verifica" });
   if (!settings.newsletterOpen) todo.push({ text: "Pubblica l'informativa privacy: finché manca, le iscrizioni alla newsletter restano chiuse.", href: "/admin/impostazioni#testi-legali" });
   if (!settings.cookiePolicy.trim()) todo.push({ text: "Pubblica l'informativa cookie.", href: "/admin/impostazioni#testi-legali" });
   if (!settings.contactEmail && !settings.contactPhone && !settings.addressText) todo.push({ text: "Aggiungi almeno un contatto ufficiale verificato (email, telefono o sede).", href: "/admin/impostazioni" });

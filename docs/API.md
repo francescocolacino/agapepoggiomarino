@@ -368,6 +368,9 @@ Legenda permessi: **pubblico**; **sessione** = utente attivo; **CM** = `content:
 | `unsubscribeAction` | pubblico, token firmato | → `UNSUBSCRIBED` |
 | `requestUnsubscribeAction` | pubblico, rate limit | email con link di disiscrizione, risposta neutra |
 | `loginAction` (`admin/auth.ts`) | pubblico, rate limit | apre la sessione; errore generico |
+| `verifyLoginCodeAction` (`admin/auth.ts`) | password già verificata, rate limit | secondo passaggio: codice dell'app o di recupero |
+| `twoFactorAction` (`admin/two-factor.ts`) | utente autenticato, password, rate limit | attiva, disattiva, rigenera i codici di recupero |
+| `resetTwoFactorAction` (`admin/management.ts`) | `users:manage` | azzera la verifica di un altro utente e ne chiude le sessioni |
 | `logoutAction` | nessuno | chiude la sessione se presente |
 | `requestPasswordResetAction` | pubblico, rate limit | email con link di 12 ore, risposta neutra |
 | `resetPasswordAction` | token | nuova password; revoca le sessioni |
@@ -419,6 +422,8 @@ L'IP (`clientIp`, `src/server/security.ts`) è l'elemento di `X-Forwarded-For` a
 | `login-ip` | 20 / 15 min per IP | `loginAction` | messaggio "troppi tentativi" |
 | `login-email-ip` | 8 / 15 min per coppia email+IP | `loginAction` | messaggio "troppi tentativi" |
 | `login-email` | 50 / ora per email | `loginAction` | messaggio "troppi tentativi" (tetto contro attacchi distribuiti, senza permettere a un estraneo di bloccare un account con pochi tentativi) |
+| `login-2fa-ip` | 30 / 15 min per IP | `verifyLoginCodeAction` | messaggio "troppi tentativi" |
+| `2fa-settings`, `2fa-confirm` | 10 / 15 min per utente | `twoFactorAction` | messaggio "troppi tentativi" |
 | `reset-ip` | 10 / ora per IP | richiesta reset | messaggio "troppe richieste" |
 | `reset-email` | 3 / ora per email | richiesta reset | silenzioso |
 | `upload` | 300 / ora per utente | `POST /api/admin/media` | `429` con `Retry-After` |

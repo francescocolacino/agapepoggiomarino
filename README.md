@@ -42,7 +42,8 @@ Redattore).
 - archivio: album, caricamento multiplo con testo alternativo e conferma dei diritti, copertina, ordine, didascalie, pubblicazione, eliminazione con conferma;
 - libreria immagini (varianti WebP senza metadati GPS/EXIF), storia, categorie;
 - newsletter: iscritti con origine e versione del consenso, ricerca, esportazione CSV (solo Admin), bozze, anteprima, invio di prova, conferma prima dell'invio reale, avanzamento e metriche;
-- impostazioni del sito e testi legali, utenti e ruoli, registro attività.
+- impostazioni del sito e testi legali, utenti e ruoli, registro attività;
+- verifica in due passaggi (app di autenticazione e codici di recupero), attivabile da «Il mio account».
 
 Solo gli Amministratori possono inviare la newsletter, esportare gli iscritti,
 gestire utenti e impostazioni. L'invio reale è comunque bloccato finché
@@ -157,7 +158,7 @@ la scelta spetta all'associazione.
 - Slug stabile: modificabile solo prima della prima pubblicazione (nessun redirect necessario).
 - Le iscrizioni alla newsletter si aprono solo quando l'informativa privacy è compilata.
 - Nome visualizzato predefinito «Associazione Agape Poggiomarino», modificabile dalle impostazioni; nessuna forma giuridica indicata.
-- Autenticazione a due fattori **non ancora attiva**: consigliata dalla specifica per gli Amministratori, da attivare prima della messa in linea (lo schema del database la prevede).
+- Verifica in due passaggi disponibile per tutti ma **facoltativa**, come da specifica («consigliata per Admin»): chi è Amministratore e non l'ha attivata vede un promemoria nella Panoramica.
 
 ## Domande aperte
 
