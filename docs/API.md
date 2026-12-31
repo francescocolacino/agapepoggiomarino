@@ -19,6 +19,7 @@ Descrive il comportamento del codice. Ciò che non è stato verificato in esecuz
 | Invio a lotti | `GET` e `POST /api/cron/newsletter` | Bearer `CRON_SECRET` | facoltativo |
 | File | `GET /media/{id}/{variant}` | pubblico se autorizzato; staff con sessione | sezione 8 |
 | Calendario (iCalendar) | `GET /eventi/{slug}/calendario.ics`, `GET /calendario.ics` | chiunque | sezione 2.8 |
+| Stato del servizio | `GET /api/health` | chiunque | sezione 2.9 |
 
 Le scritture amministrative (eventi, album, storia, impostazioni, utenti) **non** sono REST: sono Server Action (sezione 9). Le rotte `/api/admin/events|albums|story|settings` della specifica non sono implementate.
 
@@ -150,6 +151,16 @@ Usato da copertine, locandine, galleria, logo e hero. `src` punta alla variante 
   "srcset": [{ "width": 480, "src": "https://sito.esempio.it/media/<uuid>/480" }]
 }
 ```
+
+### 2.9 `GET /api/health`
+
+Stato del servizio, per l'hosting e per il controllo dopo un deploy. Sempre `no-store`.
+
+| Risposta | Significato |
+| --- | --- |
+| `200 {"status":"ok","warnings":[]}` | configurazione valida e database con le tabelle |
+| `200` con `warnings` | operativo, ma ad esempio nessun amministratore attivo |
+| `503 {"status":"error","problems":["…"]}` | variabili mancanti o non valide (solo i **nomi**, mai i valori), database non raggiungibile o migrazioni non applicate |
 
 ---
 

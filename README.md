@@ -82,12 +82,15 @@ Per creare un amministratore senza seed (anche in produzione):
 npm run admin:create -- --name "Nome Cognome" --email indirizzo@dominio.it
 ```
 
+Sugli hosting senza terminale (es. Railway) bastano le variabili `ADMIN_EMAIL` e
+`ADMIN_PASSWORD`: l'account viene creato al primo avvio (vedi [docs/OPERAZIONI.md](docs/OPERAZIONI.md)).
+
 ## Comandi
 
 | Comando | Cosa fa |
 | --- | --- |
 | `npm run dev` | server di sviluppo |
-| `npm run build` / `npm run start` | build di produzione e avvio |
+| `npm run build` / `npm run start` | build di produzione e avvio (`start` applica prima le migrazioni e crea l'eventuale `ADMIN_EMAIL`) |
 | `npm run lint` / `npm run typecheck` | ESLint e TypeScript |
 | `npm run db:migrate` | crea e applica migrazioni (sviluppo) |
 | `npm run db:deploy` | applica le migrazioni esistenti (staging e produzione) |

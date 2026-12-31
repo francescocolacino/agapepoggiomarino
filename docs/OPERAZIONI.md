@@ -91,15 +91,25 @@ server {
 
 ```bash
 npm ci                         # installa le dipendenze e genera il client Prisma
-npm run db:deploy              # applica le migrazioni (mai db:migrate in produzione)
 npm run build
 npm run start                  # oppure tramite systemd / container
 npm run admin:create -- --name "Nome Cognome" --email indirizzo@dominio.it
 ```
 
+`npm run start` applica prima le migrazioni (script `prestart`, cioè
+`prisma migrate deploy`, mai `db:migrate` in produzione): a ogni avvio, senza
+effetti se sono già tutte applicate. Se le migrazioni falliscono il sito non
+parte. Chi avvia con `next start` direttamente deve eseguire prima `npm run db:deploy`.
+
 `admin:create` crea il primo amministratore con una password casuale sconosciuta
 e invia per email il link per sceglierla (valido 12 ore). In alternativa,
 impostando `ADMIN_PASSWORD` solo per quel comando, la password è quella indicata.
+
+**Hosting senza terminale** (es. Railway): impostare tra le variabili
+`ADMIN_EMAIL` e `ADMIN_PASSWORD` (almeno 12 caratteri; facoltativo `ADMIN_NAME`).
+All'avvio `npm run start` crea l'amministratore se non esiste ancora; se esiste
+non lo modifica mai, nemmeno la password. Dopo il primo accesso, rimuovere
+`ADMIN_PASSWORD` dalle variabili. Esito e problemi compaiono nel log con il prefisso `[admin:bootstrap]`.
 
 **Non eseguire il seed in produzione:** carica dati dimostrativi e rifiuta
 comunque di partire con `APP_ENV=production` o `NODE_ENV=production`.
@@ -112,9 +122,34 @@ Poi, dall'area admin (`/admin`):
 ### Aggiornamenti
 
 1. Backup del database (sezione 6).
-2. `npm ci && npm run db:deploy && npm run build`
-3. Riavvio del servizio.
-4. Controllo rapido: home, un evento, `/admin/login`.
+2. `npm ci && npm run build`
+3. Riavvio del servizio (`npm run start` applica le nuove migrazioni prima di partire).
+4. Controllo rapido: `/api/health` risponde `{"status":"ok",…}`, poi home, un evento, `/admin/login`.
+
+### Esempio: Railway
+
+Configurazione indicativa per un servizio Railway collegato al repository GitHub,
+con build e avvio predefiniti (`npm run build`, `npm run start`):
+
+1. Nel progetto Railway aggiungere un database **PostgreSQL**.
+2. Nel servizio del sito, scheda *Variables*:
+
+   | Variabile | Valore |
+   | --- | --- |
+   | `DATABASE_URL` | riferimento al database del progetto: `${{Postgres.DATABASE_URL}}` |
+   | `PUBLIC_URL` | indirizzo pubblico del servizio, es. `https://<nome>.up.railway.app` (poi il dominio definitivo) |
+   | `APP_ENV` | `production` |
+   | `BETTER_AUTH_SECRET`, `NEWSLETTER_TOKEN_SECRET`, `CRON_SECRET` | stringhe casuali di almeno 32 caratteri, generate una volta sola (sezione 2) |
+   | `STORAGE_LOCAL_DIR` | `/data/uploads`, con un **volume** montato su `/data`: senza volume le foto caricate si perdono a ogni deploy |
+   | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | primo amministratore (sopra); rimuovere `ADMIN_PASSWORD` dopo il primo accesso |
+
+3. Il comando di avvio resta quello predefinito: `npm run start` applica le migrazioni.
+4. Verifica: `https://<indirizzo>/api/health`. Con `{"status":"ok"}` il sito è operativo;
+   altrimenti la risposta (503) dice quali variabili mancano o se il database non risponde,
+   e il log del deploy riporta l'errore completo.
+
+Finché non è configurato un provider SMTP (sezione 8) il sito funziona ma non invia
+email (link di reimpostazione password, conferme e campagne newsletter).
 
 Le migrazioni sono additive. Prima di aggiornare, leggere `prisma/migrations/*/migration.sql` della nuova versione.
 

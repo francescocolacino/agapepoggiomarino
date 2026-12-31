@@ -73,14 +73,32 @@ export function getEnv(): Env {
     throw new Error(`Configurazione non valida:\n${issues}\nVedi .env.example.`);
   }
   const env = parsed.data;
-  if (env.STORAGE_DRIVER === "s3" && (!env.S3_BUCKET || !env.S3_ACCESS_KEY_ID || !env.S3_SECRET_ACCESS_KEY)) {
-    throw new Error("Configurazione non valida: STORAGE_DRIVER=s3 richiede S3_BUCKET e le credenziali S3.");
-  }
-  if (env.MAIL_DRIVER === "smtp" && !env.SMTP_HOST) {
-    throw new Error("Configurazione non valida: MAIL_DRIVER=smtp richiede SMTP_HOST.");
-  }
+  const [problem] = crossFieldIssues(env);
+  if (problem) throw new Error(`Configurazione non valida: ${problem.message}`);
   cached = env;
   return env;
+}
+
+/** Controlli che coinvolgono più variabili insieme. */
+function crossFieldIssues(env: Env): { variable: string; message: string }[] {
+  const issues: { variable: string; message: string }[] = [];
+  if (env.STORAGE_DRIVER === "s3" && (!env.S3_BUCKET || !env.S3_ACCESS_KEY_ID || !env.S3_SECRET_ACCESS_KEY)) {
+    issues.push({ variable: "S3_BUCKET", message: "STORAGE_DRIVER=s3 richiede S3_BUCKET e le credenziali S3." });
+  }
+  if (env.MAIL_DRIVER === "smtp" && !env.SMTP_HOST) {
+    issues.push({ variable: "SMTP_HOST", message: "MAIL_DRIVER=smtp richiede SMTP_HOST." });
+  }
+  return issues;
+}
+
+/**
+ * Nomi delle variabili mancanti o non valide, mai i loro valori: serve alla
+ * diagnosi (/api/health) quando il sito non riesce a leggere la configurazione.
+ */
+export function invalidEnvVariables(): string[] {
+  const parsed = schema.safeParse(process.env);
+  if (!parsed.success) return [...new Set(parsed.error.issues.map((issue) => String(issue.path[0] ?? "?")))];
+  return crossFieldIssues(parsed.data).map((issue) => issue.variable);
 }
 
 export const isProduction = () => getEnv().APP_ENV === "production";
