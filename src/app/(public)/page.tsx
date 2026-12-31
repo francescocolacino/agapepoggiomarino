@@ -5,21 +5,21 @@ import { EventCard } from "@/components/site/EventCard";
 import { JsonLd } from "@/components/site/JsonLd";
 import { SubscribeForm } from "@/components/site/NewsletterForms";
 import { ArrowRightIcon, InstagramIcon } from "@/components/ui/Icons";
-import { BrandPlaceholder, mediaUrl, Picture } from "@/components/ui/Picture";
+import { BrandPlaceholder, Picture } from "@/components/ui/Picture";
 import { markdownToPlainText, truncate } from "@/lib/text";
 import { absoluteUrl } from "@/server/security";
 import { listPublishedAlbums } from "@/server/services/albums";
 import { listHomeEvents } from "@/server/services/events";
 import { getSiteSettings } from "@/server/services/settings";
 import { getPublishedStory } from "@/server/services/story";
-import { pageMetadata } from "@/server/seo";
+import { pageMetadata, socialImage } from "@/server/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
   const settings = await getSiteSettings();
   return pageMetadata({
     description: settings.heroText,
     path: "/",
-    image: settings.heroMedia ? { url: mediaUrl(settings.heroMedia.id, 1600), alt: settings.heroMedia.alt } : null,
+    image: socialImage(settings.heroMedia),
   });
 }
 

@@ -142,6 +142,50 @@ describe("media: distribuzione pubblica", () => {
   });
 });
 
+describe("media: anteprima per i social (og)", () => {
+  it("JPEG 1200×630 senza EXIF, privato finché l'immagine non è pubblica, salvato e poi cancellato con l'immagine", async () => {
+    const editor = await makeActor("EDITOR");
+    const media = await uploadImage(editor, await jpegWithExif(2000, 1000), meta);
+    expect(await getMediaVariant(media.id, "og", null)).toBeNull();
+
+    const event = await createEventWith(editor, { coverMediaId: media.id });
+    await changeEventStatus(editor, event.id, "PUBBLICATO");
+    const og = await getMediaVariant(media.id, "og", null);
+    expect(og?.contentType).toBe("image/jpeg");
+    const info = await sharp(og!.body).metadata();
+    expect([info.format, info.width, info.height]).toEqual(["jpeg", 1200, 630]);
+    expect(info.exif).toBeUndefined();
+
+    const dir = process.env.STORAGE_LOCAL_DIR as string;
+    const file = path.join(dir, `${media.objectKey}/og.jpg`);
+    expect(existsSync(file)).toBe(true);
+    // Seconda richiesta: stesso file salvato, ETag stabile.
+    const again = await getMediaVariant(media.id, "og", null);
+    expect(again?.etag).toBe(og?.etag);
+    expect(Buffer.compare(again!.body, og!.body)).toBe(0);
+
+    await changeEventStatus(editor, event.id, "BOZZA");
+    await prisma.event.delete({ where: { id: event.id } });
+    await deleteMedia(editor, media.id);
+    expect(existsSync(file)).toBe(false);
+  });
+
+  it("le immagini verticali (locandine) restano intere su fondo bianco", async () => {
+    const editor = await makeActor("EDITOR");
+    const media = await uploadImage(editor, await pngBuffer(600, 900, { r: 200, g: 30, b: 30 }), meta);
+    const og = await getMediaVariant(media.id, "og", editor);
+    const { data, info } = await sharp(og!.body).raw().toBuffer({ resolveWithObject: true });
+    expect([info.width, info.height]).toEqual([1200, 630]);
+    // Angolo in alto a sinistra: fondo bianco; centro: il colore della locandina.
+    const pixel = (x: number, y: number) => Array.from(data.subarray((y * info.width + x) * info.channels, (y * info.width + x) * info.channels + 3));
+    expect(pixel(5, 5).every((v) => v > 245)).toBe(true);
+    const [r, g, b] = pixel(600, 315);
+    expect(r).toBeGreaterThan(150);
+    expect(g).toBeLessThan(80);
+    expect(b).toBeLessThan(80);
+  });
+});
+
 describe("media: eliminazione", () => {
   it("deleteMedia elimina riga e file; rifiuta se l'immagine è in un album", async () => {
     const editor = await makeActor("EDITOR");

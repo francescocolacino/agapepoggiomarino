@@ -37,6 +37,7 @@ export function eventJson(e: EventView) {
     schedule: { ...e.schedule, dateLabel: date, timeLabel: time },
     location: e.location,
     locationDetails: e.locationDetails,
+    address: e.address,
     cover: mediaJson(e.cover),
     poster: mediaJson(e.poster),
     updatedAt: e.updatedAt.toISOString(),

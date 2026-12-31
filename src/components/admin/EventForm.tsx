@@ -22,6 +22,7 @@ export type EventFormData = {
   endTime: string;
   location: string;
   locationDetails: string;
+  address: string;
   coverMediaId: string;
   posterMediaId: string;
   statusNote: string;
@@ -173,6 +174,15 @@ export function EventForm({
           error={e.location}
           hint="Es. il nome della piazza o della sala. Lascia vuoto se non è ancora confermato."
         />
+        <TextField
+          name="address"
+          label="Indirizzo"
+          maxLength={200}
+          defaultValue={value("address")}
+          error={e.address}
+          autoComplete="off"
+          hint="Facoltativo: via, numero civico e comune, solo se verificati. Serve per il link «Come arrivare» e per Google."
+        />
         <TextArea
           name="locationDetails"
           label="Indicazioni sul luogo"
@@ -180,7 +190,7 @@ export function EventForm({
           maxLength={2000}
           defaultValue={value("locationDetails")}
           error={e.locationDetails}
-          hint="Facoltativo: indirizzo, come arrivare, accessibilità."
+          hint="Facoltativo: come arrivare, parcheggio, accessibilità."
         />
         <TextArea
           name="statusNote"

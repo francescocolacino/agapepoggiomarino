@@ -18,6 +18,8 @@ export function EventFilters({
   hidden?: Record<string, string>;
 }) {
   const filtered = Boolean(q || category);
+  // "Azzera filtri" mantiene la vista corrente (mese del calendario, eventi passati).
+  const kept = new URLSearchParams(hidden).toString();
   return (
     <Form action={action} className="filters" role="search" aria-label="Filtra gli eventi">
       {Object.entries(hidden).map(([name, value]) => (
@@ -45,7 +47,7 @@ export function EventFilters({
           Filtra
         </button>
         {filtered ? (
-          <Link className="btn subtle" href={hidden.mese ? `${action}?mese=${hidden.mese}` : action}>
+          <Link className="btn subtle" href={kept ? `${action}?${kept}` : action}>
             Azzera filtri
           </Link>
         ) : null}

@@ -1,5 +1,5 @@
 import { actorFromHeaders } from "@/server/authz";
-import { findMediaVariant, readMediaFile } from "@/server/services/media";
+import { findMediaVariant, readMediaVariantFile } from "@/server/services/media";
 
 type Context = { params: Promise<{ id: string; variant: string }> };
 
@@ -32,7 +32,7 @@ export async function GET(request: Request, { params }: Context) {
     if (request.headers.get("if-none-match") === file.etag) {
       return new Response(null, { status: 304, headers });
     }
-    const body = await readMediaFile(file.key);
+    const body = await readMediaVariantFile(file);
     if (!body) {
       console.error(`[media] file mancante nello storage: ${file.key}`);
       return notFound();

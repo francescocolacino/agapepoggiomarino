@@ -18,6 +18,7 @@ Descrive il comportamento del codice. Ciò che non è stato verificato in esecuz
 | Esportazione iscritti | `POST /api/admin/newsletter/export` (CSV) | solo ADMIN | |
 | Invio a lotti | `GET` e `POST /api/cron/newsletter` | Bearer `CRON_SECRET` | facoltativo |
 | File | `GET /media/{id}/{variant}` | pubblico se autorizzato; staff con sessione | sezione 8 |
+| Calendario (iCalendar) | `GET /eventi/{slug}/calendario.ics`, `GET /calendario.ics` | chiunque | sezione 2.8 |
 
 Le scritture amministrative (eventi, album, storia, impostazioni, utenti) **non** sono REST: sono Server Action (sezione 9). Le rotte `/api/admin/events|albums|story|settings` della specifica non sono implementate.
 
@@ -87,10 +88,12 @@ Ogni elemento di `data` (`eventJson` in `src/server/api-views.ts`; valori illust
     "scheduleKind": "TIMED", "startDate": "2027-01-06", "startTime": "19:30",
     "endDate": null, "endTime": null, "dateLabel": "Mercoledì 6 gennaio 2027", "timeLabel": "Ore 19:30"
   },
-  "location": "Luogo", "locationDetails": null,
+  "location": "Luogo", "locationDetails": null, "address": null,
   "cover": null, "poster": null, "updatedAt": "2026-12-28T10:00:00.000Z"
 }
 ```
+
+- `address`: indirizzo verificato (via, numero, comune) oppure `null`; `locationDetails` resta per indicazioni libere (parcheggio, accessibilità).
 
 - `status` è `PUBBLICATO`, `ANNULLATO` o `RINVIATO` in elenco; nel dettaglio può essere anche `ARCHIVIATO`. `statusNote` spiega annullamenti e rinvii.
 - `scheduleKind`: `TIMED`, `ALL_DAY`, `TIME_TBD`, `DATE_TBD` (con `DATE_TBD`, `startDate` è `null`).
@@ -116,6 +119,24 @@ Forma "card" più `event` (`{slug, title, url}` oppure `null`; `null` se l'event
 ### 2.6 `GET /api/story`
 
 `data`: `sections` (tipo `SEZIONE`) e `milestones` (tipo `TAPPA`), ciascuno con `kind`, `title`, `body` (Markdown), `yearLabel`, `image`. Ordinate per `sortOrder`, poi per data di creazione. Solo voci `PUBBLICATO`.
+
+### 2.8 Calendario: `GET /eventi/{slug}/calendario.ics` e `GET /calendario.ics`
+
+File iCalendar (RFC 5545), generati da `src/lib/ical.ts`. Fuori da `/api/` perché sono link per le persone: il primo è il pulsante "Aggiungi al calendario", il secondo è il feed da aggiungere all'app calendario (sulla pagina `/calendario` c'è un link `webcal://`).
+
+| Endpoint | Contenuto | `Content-Disposition` | Errori |
+| --- | --- | --- | --- |
+| `/eventi/{slug}/calendario.ics` | un evento raggiungibile (anche archiviato) con data | `attachment; filename="<slug>.ics"` | `404` (`text/plain`) per bozze, slug inesistenti ed eventi con data da definire |
+| `/calendario.ics` | eventi in elenco (PUBBLICATO, ANNULLATO, RINVIATO) con data, dagli ultimi 90 giorni in poi, massimo 500 | `inline; filename="eventi.ics"` | `500` (`text/plain`) solo per errori imprevisti |
+
+- Intestazioni: `Content-Type: text/calendar; charset=utf-8`, `Cache-Control: public, max-age=300`, `X-Robots-Tag: noindex`.
+- Ogni evento: `UID` `<id>@<host>` (stabile, così l'app aggiorna lo stesso appuntamento), `SUMMARY`, `DESCRIPTION` con sommario, nota sullo stato e link alla pagina, `LOCATION` (luogo e indirizzo), `URL`, `STATUS` (`CONFIRMED`, `CANCELLED` per gli annullati, `TENTATIVE` per i rinviati; il titolo inizia con "Annullato:" o "Rinviato:").
+- Orari in UTC; eventi giornalieri o con orario da definire come date intere (`VALUE=DATE`, fine esclusiva). Senza orario di fine non c'è `DTEND`.
+- Il feed dichiara `X-WR-CALNAME` e un aggiornamento ogni 6 ore (`REFRESH-INTERVAL`, `X-PUBLISHED-TTL`).
+
+```bash
+curl -s "$PUBLIC_URL/calendario.ics" | head -20
+```
 
 ### 2.7 Oggetto immagine
 
@@ -308,8 +329,9 @@ curl -s -H "Authorization: Bearer $CRON_SECRET" "$PUBLIC_URL/api/cron/newsletter
 Route handler in `src/app/media/[id]/[variant]/route.ts`. Gli originali (`originals/…`) non vengono mai serviti.
 
 - `{id}`: UUID. Non valido o inesistente: `404` (`text/plain`, `no-store`).
-- `{variant}`: `full` (la più grande) oppure una larghezza intera in pixel: si serve la prima variante uguale o più grande, altrimenti la più grande. Altri valori: `404`.
-- Risposta: `image/webp`, `Content-Security-Policy: default-src 'none'`.
+- `{variant}`: `full` (la più grande), una larghezza intera in pixel (si serve la prima variante uguale o più grande, altrimenti la più grande) oppure `og`. Altri valori: `404`.
+- `og`: anteprima per i social, JPEG 1200×630 (`image/jpeg`), creata alla prima richiesta dalla variante WebP più grande e poi salvata (`media/<uuid>/og.jpg`). Le immagini verticali restano intere su fondo bianco. È l'immagine `og:image` delle pagine (eventi: copertina, altrimenti locandina).
+- Risposta: `image/webp` (o `image/jpeg` per `og`), `Content-Security-Policy: default-src 'none'`.
 
 Accesso:
 1. **Pubblico** se `rightsConfirmed = true` **e** il file è collegato a un evento raggiungibile (copertina o locandina), a un album pubblicato (foto o copertina), a una sezione di storia pubblicata, o alle impostazioni (logo o hero). Risposta con `Cache-Control: public, max-age=600, stale-while-revalidate=3600`. Regola in `publicMediaWhere` (`src/server/services/visibility.ts`).

@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { EventDetail } from "@/components/site/EventDetail";
-import { mediaUrl } from "@/components/ui/Picture";
 import { absoluteUrl } from "@/server/security";
+import { listPublishedAlbums } from "@/server/services/albums";
 import { getPublicEventBySlug } from "@/server/services/events";
 import { getSiteSettings } from "@/server/services/settings";
-import { pageMetadata } from "@/server/seo";
+import { pageMetadata, socialImage } from "@/server/seo";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -21,7 +21,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description: event.summary,
     path: `/eventi/${event.slug}`,
     type: "article",
-    image: event.cover ? { url: mediaUrl(event.cover.id, 1600), alt: event.cover.alt } : null,
+    // Senza copertina si condivide la locandina, poi il logo.
+    image: socialImage(event.cover ?? event.poster),
   });
 }
 
@@ -29,12 +30,14 @@ export default async function EventPage({ params }: Props) {
   const { slug } = await params;
   const [event, settings] = await Promise.all([loadEvent(slug), getSiteSettings()]);
   if (!event) notFound();
+  const albums = await listPublishedAlbums({ eventId: event.id, limit: 10 });
   return (
     <EventDetail
       event={event}
       url={absoluteUrl(`/eventi/${event.slug}`)}
       siteName={settings.displayName}
       siteUrl={absoluteUrl("/")}
+      albums={albums}
     />
   );
 }

@@ -13,6 +13,26 @@ export function jsonError(status: number, message: string, extra: Record<string,
   return json({ error: message, ...extra }, { status });
 }
 
+/**
+ * File iCalendar. `download` = file da aprire con l'app calendario (singolo evento);
+ * altrimenti feed in abbonamento. Breve cache pubblica, fuori dall'indice dei motori.
+ */
+export function calendarResponse(body: string, { filename, download }: { filename: string; download: boolean }) {
+  return new Response(body, {
+    headers: {
+      "Content-Type": "text/calendar; charset=utf-8",
+      "Content-Disposition": `${download ? "attachment" : "inline"}; filename="${filename}"`,
+      "Cache-Control": "public, max-age=300",
+      "X-Robots-Tag": "noindex",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
+
+export function plainError(status: number, message: string) {
+  return new Response(message, { status, headers: { ...NO_STORE, "Content-Type": "text/plain; charset=utf-8" } });
+}
+
 const SERVICE_STATUS: Record<ServiceError["code"], number> = {
   NOT_FOUND: 404,
   INVALID: 400,

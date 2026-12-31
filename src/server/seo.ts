@@ -10,14 +10,24 @@ type PageMeta = {
   description?: string | null;
   /** Percorso canonico, es. "/eventi/festa-di-primavera". */
   path: string;
-  /** Immagine di anteprima per i social; in mancanza si usa il logo. */
-  image?: { url: string; alt: string } | null;
+  /** Immagine di anteprima per i social (vedi socialImage); in mancanza si usa il logo. */
+  image?: SocialImage | null;
   type?: "website" | "article";
   /** Pagine filtrate o di servizio: fuori dall'indice, link comunque seguiti. */
   noindex?: boolean;
 };
 
 const DESCRIPTION_MAX = 155;
+
+type SocialImage = { url: string; alt: string; width?: number; height?: number };
+
+/**
+ * Anteprima per WhatsApp, Facebook e simili: JPEG 1200×630 (/media/<id>/og),
+ * il formato letto da tutte le piattaforme, con dimensioni dichiarate.
+ */
+export function socialImage(media: { id: string; alt: string } | null | undefined): SocialImage | null {
+  return media ? { url: `/media/${media.id}/og`, alt: media.alt, width: 1200, height: 630 } : null;
+}
 
 /**
  * Metadati completi e coerenti per le pagine pubbliche: canonical, Open Graph

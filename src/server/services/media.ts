@@ -209,7 +209,40 @@ export async function deleteMedia(actor: Actor | null, id: string) {
 }
 
 export async function removeMediaFiles(objectKey: string, originalKey: string | null, variants: number[]) {
-  await deleteStorageKeys([...variants.map((w) => `${objectKey}/${w}.webp`), ...(originalKey ? [originalKey] : [])]);
+  await deleteStorageKeys([
+    ...variants.map((w) => `${objectKey}/${w}.webp`),
+    socialPreviewKey(objectKey),
+    ...(originalKey ? [originalKey] : []),
+  ]);
+}
+
+/** Anteprima per i social (WhatsApp, Facebook, Telegram…): formato consigliato 1200×630. */
+export const SOCIAL_PREVIEW = { width: 1200, height: 630 } as const;
+
+function socialPreviewKey(objectKey: string) {
+  return `${objectKey}/og.jpg`;
+}
+
+/**
+ * JPEG 1200×630 ricavato dalla variante WebP più grande (già ruotata e senza
+ * metadata: l'originale con EXIF non viene mai letto). Le foto orizzontali
+ * riempiono il riquadro centrando il soggetto; quelle verticali, come le
+ * locandine, restano intere su fondo bianco, così il testo non viene tagliato.
+ */
+async function renderSocialPreview(source: Buffer): Promise<Buffer> {
+  const image = sharp(source, { limitInputPixels: MAX_INPUT_PIXELS });
+  const { width = 0, height = 0 } = await image.metadata();
+  const portrait = height > width;
+  return image
+    .resize({
+      ...SOCIAL_PREVIEW,
+      fit: portrait ? "contain" : "cover",
+      position: portrait ? "centre" : sharp.strategy.attention,
+      background: "#ffffff",
+    })
+    .flatten({ background: "#ffffff" })
+    .jpeg({ quality: 82, mozjpeg: true })
+    .toBuffer();
 }
 
 /** Cancella file dallo storage; gli errori non bloccano l'operazione ma restano nei log (file orfani da pulire). */
@@ -244,6 +277,17 @@ export async function findMediaVariant(id: string, variant: string, staff: Actor
     select: { objectKey: true, variants: true, updatedAt: true },
   });
   if (!media) return null;
+  if (variant === "og") {
+    const largest = media.variants[media.variants.length - 1];
+    if (!largest) return null;
+    return {
+      key: socialPreviewKey(media.objectKey),
+      contentType: "image/jpeg",
+      updatedAt: media.updatedAt,
+      etag: `"${id}-og-${media.updatedAt.getTime()}"`,
+      derivedFrom: `${media.objectKey}/${largest}.webp`,
+    };
+  }
   const width = pickVariant(media.variants, variant);
   if (!width) return null;
   return {
@@ -258,11 +302,26 @@ export function readMediaFile(key: string) {
   return getStorage().get(key);
 }
 
+/**
+ * Contenuto di una variante. L'anteprima social viene creata alla prima
+ * richiesta e salvata: vale anche per le immagini caricate prima di questa funzione.
+ */
+export async function readMediaVariantFile(file: { key: string; derivedFrom?: string }): Promise<Buffer | null> {
+  const storage = getStorage();
+  const stored = await storage.get(file.key);
+  if (stored || !file.derivedFrom) return stored;
+  const source = await storage.get(file.derivedFrom);
+  if (!source) return null;
+  const preview = await renderSocialPreview(source);
+  await storage.put(file.key, preview, "image/jpeg");
+  return preview;
+}
+
 /** Variante con il contenuto del file (usata dai test e dagli strumenti). */
 export async function getMediaVariant(id: string, variant: string, staff: Actor | null) {
   const found = await findMediaVariant(id, variant, staff);
   if (!found) return null;
-  const body = await readMediaFile(found.key);
+  const body = await readMediaVariantFile(found);
   if (!body) return null;
   return { body, contentType: found.contentType, updatedAt: found.updatedAt, etag: found.etag };
 }

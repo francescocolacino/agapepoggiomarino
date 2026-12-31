@@ -1,6 +1,6 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
-import { dbDateToKey, keyToDbDate, todayRomeKey, type EventSchedule } from "@/lib/dates";
+import { addDaysToKey, dbDateToKey, keyToDbDate, todayRomeKey, type EventSchedule } from "@/lib/dates";
 import {
   canDelete,
   canTransition,
@@ -38,6 +38,7 @@ export type EventView = {
   schedule: EventSchedule;
   location: string | null;
   locationDetails: string | null;
+  address: string | null;
   cover: MediaRef | null;
   poster: MediaRef | null;
   publishedAt: Date | null;
@@ -63,6 +64,7 @@ function toView(row: EventRow, publicView = false): EventView {
     },
     location: row.location,
     locationDetails: row.locationDetails,
+    address: row.address,
     cover: toMediaRef(row.coverMedia, publicView),
     poster: toMediaRef(row.posterMedia, publicView),
     publishedAt: row.publishedAt,
@@ -152,6 +154,69 @@ export async function listEventsBetween(
   return rows.map((r) => toView(r, true));
 }
 
+/** Stati degli eventi conclusi mostrati al pubblico: annullati e rinviati non sono avvenuti. */
+const PAST_STATUSES = ["PUBBLICATO", "ARCHIVIATO"] as const satisfies readonly EventStatus[];
+
+/** Eventi conclusi: l'ultimo giorno (fine o inizio) è prima di oggi. */
+function pastWhere(todayKey: string): Prisma.EventWhereInput {
+  const today = keyToDbDate(todayKey);
+  return {
+    OR: [{ endDate: { lt: today } }, { endDate: null, startDate: { lt: today } }],
+  };
+}
+
+export type PastOptions = { category?: string; q?: string; page?: number; pageSize?: number; now?: Date };
+
+/** Eventi già svolti, dal più recente: restano raggiungibili anche dopo la data. */
+export async function listPastEvents(options: PastOptions = {}): Promise<Paginated<EventView>> {
+  const { page, pageSize, skip, take } = paginate(options.page, options.pageSize ?? 12);
+  const where: Prisma.EventWhereInput = {
+    AND: [
+      { status: { in: [...PAST_STATUSES] } },
+      pastWhere(todayRomeKey(options.now)),
+      categoryWhere(options.category),
+      searchWhere(options.q),
+    ],
+  };
+  const [rows, total] = await Promise.all([
+    prisma.event.findMany({
+      where,
+      include: eventInclude,
+      orderBy: [{ startDate: "desc" }, { startTime: { sort: "desc", nulls: "last" } }, { title: "asc" }],
+      skip,
+      take,
+    }),
+    prisma.event.count({ where }),
+  ]);
+  return paginated(
+    rows.map((r) => toView(r, true)),
+    total,
+    page,
+    pageSize,
+  );
+}
+
+/** Giorni di eventi passati tenuti nel feed del calendario: chi si abbona vede anche gli ultimi appuntamenti. */
+const FEED_PAST_DAYS = 90;
+
+/** Eventi con data per il feed iCalendar: in elenco pubblico, dagli ultimi 90 giorni in poi. */
+export async function listCalendarFeedEvents(now?: Date): Promise<EventView[]> {
+  const from = keyToDbDate(addDaysToKey(todayRomeKey(now), -FEED_PAST_DAYS));
+  const rows = await prisma.event.findMany({
+    where: {
+      AND: [
+        listedEventWhere,
+        { scheduleKind: { not: "DATE_TBD" }, startDate: { not: null } },
+        { OR: [{ endDate: { gte: from } }, { endDate: null, startDate: { gte: from } }] },
+      ],
+    },
+    include: eventInclude,
+    orderBy: chronological,
+    take: 500,
+  });
+  return rows.map((r) => toView(r, true));
+}
+
 /** Numero di eventi in elenco con data ancora da definire (non collocabili nel calendario). */
 export function countUndatedListedEvents() {
   return prisma.event.count({ where: { AND: [listedEventWhere, { startDate: null }] } });
@@ -227,7 +292,14 @@ async function buildSearchText(tx: Tx, input: EventInput): Promise<string> {
     ? await tx.category.findUnique({ where: { id: input.categoryId }, select: { name: true } })
     : null;
   return normalizeForSearch(
-    [input.title, input.summary, markdownToPlainText(input.description), input.location ?? "", category?.name ?? ""].join(" "),
+    [
+      input.title,
+      input.summary,
+      markdownToPlainText(input.description),
+      input.location ?? "",
+      input.address ?? "",
+      category?.name ?? "",
+    ].join(" "),
   ).slice(0, 20_000);
 }
 
@@ -283,6 +355,7 @@ function dataFromInput(input: EventInput) {
     endTime: input.endTime,
     location: input.location,
     locationDetails: input.locationDetails,
+    address: input.address,
     coverMediaId: input.coverMediaId,
     posterMediaId: input.posterMediaId,
     statusNote: input.statusNote,

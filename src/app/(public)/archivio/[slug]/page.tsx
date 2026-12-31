@@ -4,11 +4,10 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { Gallery } from "@/components/site/Gallery";
 import { PageIntro } from "@/components/site/PageIntro";
-import { mediaUrl } from "@/components/ui/Picture";
 import { formatDateKey } from "@/lib/dates";
 import { plural } from "@/lib/text";
 import { getPublishedAlbumBySlug } from "@/server/services/albums";
-import { pageMetadata } from "@/server/seo";
+import { pageMetadata, socialImage } from "@/server/seo";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -22,7 +21,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: album.title,
     description: album.description ?? `Fotografie: ${album.title}.`,
     path: `/archivio/${album.slug}`,
-    image: album.cover ? { url: mediaUrl(album.cover.id, 1600), alt: album.cover.alt } : null,
+    image: socialImage(album.cover),
   });
 }
 

@@ -218,6 +218,8 @@ model Event {
   location        String?
   /// Indicazioni per raggiungere il luogo, se verificate.
   locationDetails String?
+  /// Indirizzo verificato (via, numero, comune): link "Come arrivare" e dati per i motori di ricerca.
+  address         String?
   status          EventStatus  @default(BOZZA)
   /// Motivo di annullamento o rinvio, mostrato al pubblico.
   statusNote      String?

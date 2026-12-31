@@ -28,11 +28,14 @@ Redattore).
 
 **Sito pubblico** (`/`, `/eventi`, `/eventi/[slug]`, `/calendario`, `/storia`,
 `/archivio`, `/archivio/[slug]`, `/newsletter`, `/privacy`, `/cookie`):
-- eventi con stati (bozza, pubblicato, rinviato, annullato, archiviato; quelli passati escono da soli dall'elenco), date in ora italiana anche per chi naviga da un altro fuso, eventi «data da definire»;
+- eventi con stati (bozza, pubblicato, rinviato, annullato, archiviato), date in ora italiana anche per chi naviga da un altro fuso, eventi «data da definire»;
+- eventi passati consultabili in `/eventi?periodo=passati`, con il link agli album fotografici collegati;
+- «Aggiungi al calendario» (file `.ics`) per ogni evento confermato e feed in abbonamento `/calendario.ics`, che aggiorna da solo annullamenti e rinvii;
+- indirizzo dell'evento con il link «Come arrivare» (solo un link, nessuna mappa incorporata);
 - calendario mensile accessibile con vista elenco su schermi piccoli;
 - archivio fotografico per album, con visualizzatore a schermo intero;
 - iscrizione alla newsletter con doppio opt-in, conferma via `POST`, disiscrizione in un clic;
-- link a Instagram, SEO (canonical, Open Graph, dati strutturati, sitemap), WCAG 2.2 AA.
+- link a Instagram, SEO (canonical, Open Graph con anteprime 1200×630 per WhatsApp e social, dati strutturati, sitemap), WCAG 2.2 AA.
 
 **Area amministrativa** (`/admin`):
 - eventi: creazione, modifica, anteprima, cambi di stato con conferma; lo slug si blocca alla prima pubblicazione;

@@ -76,7 +76,7 @@ Regola: nessuna scrittura bypassa i servizi, e ogni servizio di scrittura (dove 
 
 ## 3. Modello dati
 
-Schema: `prisma/schema.prisma`; migrazione iniziale `20261228152051_init`.
+Schema: `prisma/schema.prisma`; migrazione iniziale `20261228152051_init`, poi `20261228183926_review_indexes` (indici) e `20261231161205_event_address` (`Event.address`).
 
 | Gruppo | Modelli (tabelle) | Note |
 | --- | --- | --- |
@@ -152,10 +152,19 @@ Regole centralizzate in `src/server/services/visibility.ts` (`listedEventWhere`,
 | --- | --- | --- | --- |
 | Homepage, "prossimi tre" | PUBBLICATO, RINVIATO | prossimi, oggi incluso | gli annullati non compaiono tra gli appuntamenti |
 | `/eventi`, `GET /api/events` | PUBBLICATO, ANNULLATO, RINVIATO | prossimi, o intervallo con `from`/`to` | ricerca e categoria |
+| `/eventi?periodo=passati` | PUBBLICATO, ARCHIVIATO | ultimo giorno prima di oggi, dal più recente | ricerca, categoria, 12 per pagina (`pagina`); annullati e rinviati esclusi (non sono avvenuti) |
 | `/calendario`, `GET /api/events?from&to` | PUBBLICATO, ANNULLATO, RINVIATO | eventi che occupano almeno un giorno | senza data esclusi; un avviso ne conta il numero |
+| `/calendario.ics` (feed in abbonamento) | PUBBLICATO, ANNULLATO, RINVIATO | dagli ultimi 90 giorni in poi, massimo 500 | senza data esclusi; `ANNULLATO` → `STATUS:CANCELLED`, `RINVIATO` → `TENTATIVE` |
 | `/eventi/[slug]`, `GET /api/events/{slug}` | + ARCHIVIATO | nessuno | bozze: 404 |
+| `/eventi/[slug]/calendario.ics` | come il dettaglio | serve una data (non `DATE_TBD`) | il pulsante "Aggiungi al calendario" compare solo per eventi PUBBLICATO non ancora conclusi |
 | Sitemap | come a link diretto | | |
-| JSON-LD | come il dettaglio | | solo con luogo e data (non `DATE_TBD`); `ANNULLATO` → `EventCancelled`, `RINVIATO` → `EventPostponed` |
+| JSON-LD | come il dettaglio | | solo con luogo e data (non `DATE_TBD`); `address` dal campo Indirizzo, se compilato; immagine: copertina, altrimenti locandina; `ANNULLATO` → `EventCancelled`, `RINVIATO` → `EventPostponed` |
+
+**File iCalendar** (`src/lib/ical.ts`, funzioni pure, RFC 5545): orari in UTC, quindi niente `VTIMEZONE`; eventi giornalieri o con orario da definire come date intere, con fine esclusiva; senza orario di fine non si scrive `DTEND` (nessuna durata inventata); UID `<id evento>@<host>`, così un evento aggiornato sostituisce quello già salvato; righe ripiegate a 75 byte senza spezzare le lettere accentate. Risposte con `Cache-Control: public, max-age=300` e `X-Robots-Tag: noindex`.
+
+**Indirizzo** (`Event.address`, facoltativo, migrazione `20261231161205_event_address`): via, numero e comune verificati. Nella pagina dell'evento compare sotto il luogo, con il link "Come arrivare" a Google Maps (`maps/search/?api=1&query=`): solo un link, nessuna mappa incorporata, quindi nessun dato verso terzi finché la persona non lo apre. Va anche nella ricerca e nel feed `.ics`. Il campo "Indicazioni sul luogo" resta per parcheggio, accessibilità e simili.
+
+**Album dell'evento:** la pagina dell'evento elenca gli album pubblicati collegati (`listPublishedAlbums({ eventId })`), così il collegamento esiste nei due sensi.
 
 "Prossimo" = data di fine (o di inizio, senza fine) oggi o successiva, più gli eventi senza data. Il confronto è **per giorno**: un evento di oggi resta in elenco tutto il giorno. La bozza parlava di fine non ancora trascorsa all'ora esatta: nel codice non è così.
 
@@ -201,7 +210,8 @@ flowchart LR
 - **Errori:** chiavi UUID casuali. Se una scrittura fallisce, i file già scritti vengono eliminati e il record non viene creato.
 - **Visibilità** (`publicMediaWhere`): pubblico solo se `rightsConfirmed = true` **e** collegato a un evento raggiungibile (copertina o locandina), a un album pubblicato (foto o copertina), a una storia pubblicata, o alle impostazioni (logo o hero). Lo staff con sessione vede tutto, con `private, no-store`.
 - **Storage:** `STORAGE_DRIVER=local` (predefinito, `STORAGE_LOCAL_DIR`, una sola istanza) oppure `s3` (`S3_*`, path-style di default). Le chiavi sono validate; per il locale il percorso non può uscire dalla radice. Un file non è mai servito direttamente: passa da `/media` (`docs/API.md`, sezione 8).
-- **Eliminazione:** solo se fuori da album; rimuove varianti e originale.
+- **Anteprima per i social** (`/media/<id>/og`): JPEG 1200×630, il formato letto da WhatsApp, Facebook e Telegram, con dimensioni dichiarate in `og:image:width`/`height` (`socialImage` in `src/server/seo.ts`). Si genera alla prima richiesta dalla variante WebP più grande (mai dall'originale, che ha i metadata) e si salva in `media/<uuid>/og.jpg`, quindi vale anche per le immagini già caricate. Le foto orizzontali riempiono il riquadro centrando il soggetto (`sharp.strategy.attention`); quelle verticali, come le locandine, restano intere su fondo bianco. Stesse regole di visibilità delle altre varianti. Eventi: copertina, altrimenti locandina, altrimenti logo.
+- **Eliminazione:** solo se l'immagine non è più usata; rimuove varianti, anteprima social e originale.
 
 ---
 
@@ -325,7 +335,8 @@ Non registrati: iscrizioni e disiscrizioni pubbliche, accessi e uscite. Il regis
 
 - Pagine, sitemap e robots sono dinamici (sezione 11). Il codice non usa `"use cache"`.
 - Le Server Action di contenuti e impostazioni chiamano `revalidatePath("/", "layout")`; quelle di utenti `revalidatePath("/admin/utenti")`; quelle della newsletter nulla. Con pagine dinamiche è superfluo ma innocuo.
-- API pubbliche: `max-age=60`, quindi una modifica arriva alle cache intermedie entro un minuto. Un'immagine ritirata può restare in cache fino a dieci minuti (`/media`: `max-age=600`).
+- API pubbliche: `max-age=60`, quindi una modifica arriva alle cache intermedie entro un minuto. Un'immagine ritirata può restare in cache per dieci minuti, e fino a circa 70 se il browser usa la copia scaduta mentre la ricontrolla (`/media`: `max-age=600, stale-while-revalidate=3600`). Se serve un ritiro più rapido, ridurre o togliere `stale-while-revalidate`.
+- File calendario (`.ics`): `max-age=300`.
 
 ---
 
@@ -352,11 +363,13 @@ I vincoli aggiunti a mano (sezione 3) sono nella migrazione iniziale: una modifi
 
 | Livello | Dove | Copertura | Note |
 | --- | --- | --- | --- |
-| Unit | `tests/unit/` (5 file, 109 casi) | date, regole evento, permessi, testo, validazione | senza database |
-| Integration | `tests/integration/` (8 file, 103 casi) | servizi su database reale: eventi, album, media, newsletter, campagne, utenti, RBAC, admin | `setup.ts` svuota le tabelle; `fileParallelism: false` |
-| E2E | `tests/e2e/` (7 spec), `playwright.config.ts` | accessibilità axe (WCAG 2.2 AA), login admin, pubblicazione evento, upload, navigazione e menu mobile, newsletter, fuso orario | **in scrittura: non eseguiti**. `server.mjs` prepara il database `agape_e2e`, compila e avvia su `:3100` con `MAIL_DRIVER=log` |
+| Unit | `tests/unit/` (6 file, 130 test) | date, regole evento, permessi, testo, validazione, iCalendar | senza database |
+| Integration | `tests/integration/` (10 file, 180 test) | servizi su database reale: eventi (anche passati, indirizzo, feed `.ics`), album, media (anche anteprime social), newsletter, campagne, utenti, RBAC, admin, sicurezza | `setup.ts` svuota le tabelle; `fileParallelism: false` |
+| E2E | `tests/e2e/` (7 spec, 62 test), `playwright.config.ts` | accessibilità axe (WCAG 2.2 AA), login admin, pubblicazione evento, upload, navigazione e menu mobile, newsletter, fuso orario | `server.mjs` prepara il database `agape_e2e`, compila e avvia su `:3100` con `MAIL_DRIVER=log`. Su questo PC il Chromium di Playwright non è installato: usare `E2E_BROWSER_CHANNEL=chrome` (Chrome di sistema) |
 
-Comandi: `npm test`, `npm run test:unit`, `npm run test:integration`, `npm run test:e2e`, `npm run lint`, `npm run typecheck`, `npm run build`. I conteggi derivano dalle righe `it(`/`test(`, non da un'esecuzione. Lint, typecheck, build e suite non sono stati eseguiti in questo controllo.
+Comandi: `npm test`, `npm run test:unit`, `npm run test:integration`, `npm run test:e2e`, `npm run lint`, `npm run typecheck`, `npm run build`.
+
+Ultima esecuzione completa (31 dicembre 2026): typecheck e lint senza errori; vitest 16 file, **310 test superati** (unit 6 file e 130 test, integration 10 file e 180 test); build di produzione riuscita; end-to-end **62 su 62** con `E2E_SKIP_BUILD=1 E2E_BROWSER_CHANNEL=chrome`. La suite end-to-end era passata 62 su 62 anche il 28 dicembre, in due esecuzioni consecutive.
 
 ---
 

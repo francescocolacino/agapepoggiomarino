@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Markdown } from "@/components/ui/Markdown";
 import { mediaUrl, Picture } from "@/components/ui/Picture";
 import { describeSchedule, todayRomeKey, toRomeIsoString } from "@/lib/dates";
+import { hasCalendarDate } from "@/lib/ical";
+import { plural } from "@/lib/text";
 import type { EventView } from "@/server/services/events";
 import { JsonLd } from "./JsonLd";
 import { PageIntro } from "./PageIntro";
@@ -23,6 +25,7 @@ function eventJsonLd(event: EventView, url: string, siteName: string, siteUrl: s
   const s = event.schedule;
   if (!s.startDate || s.scheduleKind === "DATE_TBD" || !event.location) return null;
   const timed = s.scheduleKind === "TIMED" && s.startTime;
+  const image = event.cover ?? event.poster;
   const endKey = s.endDate ?? s.startDate;
   return {
     "@context": "https://schema.org",
@@ -41,16 +44,26 @@ function eventJsonLd(event: EventView, url: string, siteName: string, siteUrl: s
     location: {
       "@type": "Place",
       name: event.location,
-      ...(event.locationDetails ? { address: event.locationDetails } : {}),
+      ...(event.address ? { address: event.address } : {}),
     },
     organizer: { "@type": "Organization", name: siteName, url: siteUrl },
-    ...(event.cover ? { image: [new URL(mediaUrl(event.cover.id, 1600), siteUrl).toString()] } : {}),
+    ...(image ? { image: [new URL(mediaUrl(image.id, 1600), siteUrl).toString()] } : {}),
   };
 }
 
-function StatusNotice({ event }: { event: EventView }) {
+/** true se l'ultimo giorno dell'evento è già passato. */
+function isPast(event: EventView): boolean {
   const lastDay = event.schedule.endDate ?? event.schedule.startDate;
-  const past = lastDay !== null && lastDay < todayRomeKey();
+  return lastDay !== null && lastDay < todayRomeKey();
+}
+
+/** Link universale di Google Maps: apre l'app sul telefono, il sito sul computer. Nessuna mappa incorporata. */
+function directionsUrl(address: string): string {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
+}
+
+function StatusNotice({ event }: { event: EventView }) {
+  const past = isPast(event);
   const note = event.statusNote ? <p>{event.statusNote}</p> : null;
   switch (event.status) {
     case "ANNULLATO":
@@ -89,15 +102,20 @@ export function EventDetail({
   siteName,
   siteUrl,
   structuredData = true,
+  albums = [],
 }: {
   event: EventView;
   url: string;
   siteName: string;
   siteUrl: string;
   structuredData?: boolean;
+  /** Album pubblicati collegati all'evento. */
+  albums?: { slug: string; title: string; photoCount: number }[];
 }) {
   const { date, time } = describeSchedule(event.schedule);
   const jsonLd = structuredData ? eventJsonLd(event, url, siteName, siteUrl) : null;
+  // Solo appuntamenti confermati e futuri: annullati, rinviati e conclusi non vanno in agenda.
+  const addToCalendar = event.status === "PUBBLICATO" && hasCalendarDate(event.schedule) && !isPast(event);
   return (
     <>
       {jsonLd ? <JsonLd data={jsonLd} /> : null}
@@ -137,6 +155,18 @@ export function EventDetail({
                 {event.poster.caption ? <figcaption className="photo-credit">{event.poster.caption}</figcaption> : null}
               </figure>
             ) : null}
+            {albums.length ? (
+              <div>
+                <h2>Le fotografie</h2>
+                <ul>
+                  {albums.map((album) => (
+                    <li key={album.slug}>
+                      <Link href={`/archivio/${album.slug}`}>{album.title}</Link> ({plural(album.photoCount, "foto", "foto")})
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
           </div>
           <aside className="info-card" aria-labelledby="info-evento">
             <h2 id="info-evento">Informazioni</h2>
@@ -155,10 +185,24 @@ export function EventDetail({
                 <dt>Luogo</dt>
                 <dd>
                   {event.location ?? "Da definire"}
+                  {event.address ? (
+                    <>
+                      <br />
+                      {event.address}
+                    </>
+                  ) : null}
                   {event.locationDetails ? (
                     <>
                       <br />
                       {event.locationDetails}
+                    </>
+                  ) : null}
+                  {event.address ? (
+                    <>
+                      <br />
+                      <a href={directionsUrl(event.address)}>
+                        Come arrivare<span className="visually-hidden"> (apre Google Maps)</span>
+                      </a>
                     </>
                   ) : null}
                 </dd>
@@ -171,6 +215,11 @@ export function EventDetail({
               ) : null}
             </dl>
             <div className="actions">
+              {addToCalendar ? (
+                <a className="btn secondary" href={`/eventi/${event.slug}/calendario.ics`} download>
+                  Aggiungi al calendario
+                </a>
+              ) : null}
               <ShareButton title={event.title} url={url} />
               <Link className="btn subtle" href="/eventi">
                 Torna agli eventi

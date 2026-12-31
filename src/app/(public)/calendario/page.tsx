@@ -19,6 +19,7 @@ import {
 import { STATUS_LABELS } from "@/lib/event-rules";
 import { param, slugParam, type SearchParams } from "@/lib/search-params";
 import { plural } from "@/lib/text";
+import { absoluteUrl } from "@/server/security";
 import { countUndatedListedEvents, listCategories, listEventsBetween, type EventView } from "@/server/services/events";
 import { pageMetadata } from "@/server/seo";
 
@@ -96,6 +97,7 @@ export default async function CalendarPage({ searchParams }: Props) {
   const current = currentRomeYearMonth();
   const isCurrent = current.year === ym.year && current.month === ym.month;
   const title = formatMonthYear(ym);
+  const feedUrl = absoluteUrl("/calendario.ics");
 
   return (
     <>
@@ -221,6 +223,23 @@ export default async function CalendarPage({ searchParams }: Props) {
               calendario: <Link href="/eventi">vedi l&apos;elenco degli eventi</Link>.
             </p>
           ) : null}
+
+          <aside className="notice calendar-subscribe" aria-labelledby="titolo-abbonamento">
+            <h2 id="titolo-abbonamento">Gli eventi nel tuo calendario</h2>
+            <p>
+              Abbonati al calendario dell&apos;associazione: gli appuntamenti compaiono nell&apos;app del telefono e si aggiornano da
+              soli, anche quando un evento viene annullato o rinviato.
+            </p>
+            <p>
+              <a className="btn secondary" href={feedUrl.replace(/^https?:/, "webcal:")}>
+                Abbonati al calendario
+              </a>
+            </p>
+            <p className="cal-footnote">
+              Da Google Calendar sul computer: «Altri calendari», poi «Da URL», e incolla questo indirizzo:{" "}
+              <code className="feed-url">{feedUrl}</code>
+            </p>
+          </aside>
         </div>
       </section>
     </>

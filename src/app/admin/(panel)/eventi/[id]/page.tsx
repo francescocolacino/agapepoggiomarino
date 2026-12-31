@@ -37,6 +37,7 @@ function toFormData(e: EventView): EventFormData {
     endTime: e.schedule.endTime ?? "",
     location: e.location ?? "",
     locationDetails: e.locationDetails ?? "",
+    address: e.address ?? "",
     coverMediaId: e.cover?.id ?? "",
     posterMediaId: e.poster?.id ?? "",
     statusNote: e.statusNote ?? "",

@@ -1020,6 +1020,10 @@ fieldset {
   margin-bottom: 16px;
 }
 
+.period-switch {
+  margin-bottom: 14px;
+}
+
 /* ---------- Calendario ---------- */
 
 .cal-head {
@@ -1222,6 +1226,20 @@ fieldset {
 .cal-footnote {
   margin-top: 18px;
   color: var(--sub);
+}
+
+.calendar-subscribe {
+  margin-top: 28px;
+}
+
+.calendar-subscribe h2 {
+  font-size: 1.25rem;
+  margin-bottom: 8px;
+}
+
+.calendar-subscribe .feed-url {
+  overflow-wrap: anywhere;
+  user-select: all;
 }
 
 /* ---------- Dettaglio evento ---------- */

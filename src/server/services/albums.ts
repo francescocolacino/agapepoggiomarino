@@ -68,10 +68,13 @@ const albumOrder = [
 // Lettura pubblica
 // ---------------------------------------------------------------------------
 
-export async function listPublishedAlbums(filter: { category?: string; year?: number; limit?: number } = {}) {
+export async function listPublishedAlbums(
+  filter: { category?: string; year?: number; eventId?: string; limit?: number } = {},
+) {
   const where: Prisma.AlbumWhereInput = {
     AND: [
       publishedAlbumWhere,
+      filter.eventId ? { eventId: filter.eventId } : {},
       filter.category ? { category: { slug: filter.category } } : {},
       filter.year
         ? { eventDate: { gte: keyToDbDate(`${filter.year}-01-01`), lte: keyToDbDate(`${filter.year}-12-31`) } }
