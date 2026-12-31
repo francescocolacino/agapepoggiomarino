@@ -121,6 +121,25 @@ export async function updateLegalTexts(actor: Actor | null, input: z.output<type
   });
 }
 
+/**
+ * Prima pubblicazione delle informative (scripts/bootstrap-legal.ts). Non sovrascrive mai
+ * testi presenti né una scelta già fatta dall'area amministrativa, compreso lo svuotamento.
+ */
+export async function publishInitialLegalTexts(input: z.output<typeof legalInputSchema>): Promise<boolean> {
+  const { privacyPolicy = "", cookiePolicy = "", consentVersion } = input;
+  return prisma.$transaction(async (tx) => {
+    if (await tx.auditLog.count({ where: { action: "settings.legal" } })) return false;
+    await tx.siteSettings.upsert({ where: { id: 1 }, create: DEFAULT_SETTINGS, update: {} });
+    const { count } = await tx.siteSettings.updateMany({
+      where: { id: 1, privacyPolicy: "", cookiePolicy: "" },
+      data: { privacyPolicy, cookiePolicy, consentVersion },
+    });
+    if (count === 0) return false;
+    await writeAudit(tx, null, "settings.legal", "SiteSettings", "1", { consentVersion, source: "bootstrap" });
+    return true;
+  });
+}
+
 export async function listCategoriesWithUsage(actor: Actor | null) {
   assertCan(actor, "content:manage");
   return prisma.category.findMany({

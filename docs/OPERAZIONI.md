@@ -111,6 +111,10 @@ All'avvio `npm run start` crea l'amministratore se non esiste ancora; se esiste
 non lo modifica mai, nemmeno la password. Dopo il primo accesso, rimuovere
 `ADMIN_PASSWORD` dalle variabili. Esito e problemi compaiono nel log con il prefisso `[admin:bootstrap]`.
 
+**Informative:** con `APP_ENV=production` il primo avvio pubblica i testi di `content/legal/`
+(versione `v1.0`) se i campi sono vuoti e nessuno li ha mai modificati; questo apre anche le iscrizioni
+alla newsletter. Dopo, si modificano solo da Impostazioni → Testi legali. Log: `[legal:bootstrap]`.
+
 **Non eseguire il seed in produzione:** carica dati dimostrativi e rifiuta
 comunque di partire con `APP_ENV=production` o `NODE_ENV=production`.
 

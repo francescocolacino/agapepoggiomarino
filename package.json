@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "prestart": "prisma migrate deploy && npm run admin:bootstrap",
+    "prestart": "prisma migrate deploy && npm run admin:bootstrap && npm run legal:bootstrap",
     "start": "next start",
     "lint": "eslint",
     "setup": "node scripts/setup-env.mjs",
@@ -19,6 +19,7 @@
     "db:reset": "prisma migrate reset",
     "admin:create": "tsx --tsconfig scripts/tsconfig.json scripts/create-admin.ts",
     "admin:bootstrap": "tsx --tsconfig scripts/tsconfig.json scripts/bootstrap-admin.ts",
+    "legal:bootstrap": "tsx --tsconfig scripts/tsconfig.json scripts/bootstrap-legal.ts",
     "admin:reset-mfa": "tsx --tsconfig scripts/tsconfig.json scripts/reset-mfa.ts",
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
