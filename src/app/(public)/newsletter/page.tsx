@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SubscribeForm } from "@/components/site/NewsletterForms";
+import { NewsletterPolicy } from "@/components/site/NewsletterPolicy";
 import { PageIntro } from "@/components/site/PageIntro";
 import { getSiteSettings } from "@/server/services/settings";
 import { pageMetadata } from "@/server/seo";
@@ -25,10 +26,13 @@ export default async function NewsletterPage() {
               <>
                 <h2>Iscriviti</h2>
                 <p>
-                  Usiamo il tuo indirizzo solo per inviarti la newsletter dell&apos;associazione. Dopo l&apos;iscrizione riceverai
-                  un&apos;email per confermarla: finché non confermi non ti scriveremo.
+                  Usiamo il tuo indirizzo solo per inviarti la newsletter dell&apos;associazione. L&apos;iscrizione è attiva
+                  subito e puoi disiscriverti quando vuoi dal link in fondo a ogni email.
                 </p>
-                <SubscribeForm source="pagina-newsletter" />
+                <SubscribeForm
+                  source="pagina-newsletter"
+                  policy={<NewsletterPolicy privacyPolicy={settings.privacyPolicy} cookiePolicy={settings.cookiePolicy} />}
+                />
               </>
             ) : (
               <>

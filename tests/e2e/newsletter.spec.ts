@@ -6,7 +6,7 @@ test.describe.configure({ mode: "serial" });
 
 const email = `e2e-${RUN_ID}@example.invalid`;
 
-test.describe("newsletter: doppio opt-in", () => {
+test.describe("newsletter: iscrizione con consenso esplicito", () => {
   test("senza consenso compare il riepilogo errori", async ({ page }) => {
     await page.goto("/newsletter");
     await page.getByLabel(/^Indirizzo email/).fill(`senza-consenso-${RUN_ID}@example.invalid`);
@@ -20,25 +20,24 @@ test.describe("newsletter: doppio opt-in", () => {
     await expect(page.getByLabel(/^Ho letto/)).toBeFocused();
   });
 
-  test("iscrizione, conferma via email e disiscrizione", async ({ page }) => {
+  test("informativa completa apribile, iscrizione immediata e disiscrizione", async ({ page }) => {
     await page.goto("/newsletter");
+    // L'informativa privacy e cookie si apre con un clic, prima della casella del consenso.
+    const policy = page.getByRole("region", { name: "Informativa privacy e cookie" });
+    await expect(policy).toBeHidden();
+    await page.getByText("Leggi come trattiamo i tuoi dati (privacy e cookie)").click();
+    await expect(policy).toBeVisible();
+    await expect(policy.getByRole("heading", { name: "Informativa privacy" })).toBeVisible();
+
     await page.getByLabel(/^Indirizzo email/).fill(email);
-    await page.getByLabel(/^Ho letto/).check();
+    await expect(page.getByLabel(/^Ho letto e accetto/)).not.toBeChecked();
+    await page.getByLabel(/^Ho letto e accetto/).check();
     await page.getByRole("button", { name: "Iscriviti" }).click();
-    await expect(page.getByText(/riceverai a breve un'email con il link per confermare/)).toBeVisible();
-
-    // Finché non conferma, la pagina di conferma richiede un clic (POST) e non attiva nulla da sola.
-    const confirmMail = await waitForMail(email, "Conferma l'iscrizione");
-    const confirmPath = linkFromMail(confirmMail, "/newsletter/conferma");
-    await page.goto(confirmPath);
-    await expect(page.getByRole("heading", { level: 1, name: "Conferma l'iscrizione" })).toBeVisible();
-    await page.getByRole("button", { name: "Conferma l'iscrizione" }).click();
-    await expect(page.getByText("Iscrizione confermata.")).toBeVisible();
-
-    // Il token è monouso: riaprendo il link la conferma non riesce più.
-    await page.goto(confirmPath);
-    await page.getByRole("button", { name: "Conferma l'iscrizione" }).click();
-    await expect(page.getByText(/non è valido o è scaduto/)).toBeVisible();
+    // Nessuna email di conferma: l'iscrizione è attiva subito e il messaggio sostituisce il modulo.
+    const outcome = page.getByText(/Grazie, sei iscritto alla newsletter di Agape!/);
+    await expect(outcome).toBeVisible();
+    await expect(outcome.locator("xpath=..")).toBeFocused();
+    await expect(page.getByRole("button", { name: "Iscriviti" })).toHaveCount(0);
 
     // Link di disiscrizione ricevuto via email dopo la richiesta.
     await page.goto("/newsletter/disiscrizione");
@@ -55,10 +54,5 @@ test.describe("newsletter: doppio opt-in", () => {
     await page.goto("/newsletter/disiscrizione?token=non-valido");
     await page.getByRole("button", { name: "Annulla l'iscrizione" }).click();
     await expect(page.getByText(/Il link non è valido/)).toBeVisible();
-  });
-
-  test("link di conferma senza token mostra 'Link incompleto'", async ({ page }) => {
-    await page.goto("/newsletter/conferma");
-    await expect(page.getByText("Link incompleto.")).toBeVisible();
   });
 });

@@ -22,18 +22,6 @@ function button(url: string, label: string): string {
 <p style="font-size:14px;color:#596375;">Se il pulsante non funziona, copia questo indirizzo nel browser:<br><span style="word-break:break-all;">${escapeHtml(url)}</span></p>`;
 }
 
-export function newsletterConfirmationEmail(p: { to: string; url: string }): MailMessage {
-  const subject = "Conferma l'iscrizione alla newsletter";
-  const text = `Ciao,\n\nabbiamo ricevuto una richiesta di iscrizione alla newsletter di ${SITE_NAME} per questo indirizzo.\n\nPer confermare apri questo link (valido 48 ore):\n${p.url}\n\nSe non hai chiesto tu l'iscrizione, ignora questo messaggio: senza conferma non riceverai nulla.`;
-  const html = layout(
-    subject,
-    `<p>Ciao,</p><p>abbiamo ricevuto una richiesta di iscrizione alla newsletter di ${SITE_NAME} per questo indirizzo.</p>
-${button(p.url, "Conferma l'iscrizione")}
-<p>Il link è valido 48 ore. Se non hai chiesto tu l'iscrizione, ignora questo messaggio: senza conferma non riceverai nulla.</p>`,
-  );
-  return { to: p.to, subject, text, html };
-}
-
 export function passwordResetEmail(p: { to: string; name: string; url: string }): MailMessage {
   const subject = "Imposta la password dell'area amministrativa";
   const text = `Ciao ${p.name},\n\nper impostare una nuova password dell'area amministrativa di ${SITE_NAME} apri questo link (valido 12 ore):\n${p.url}\n\nSe non hai chiesto tu questa operazione, ignora il messaggio: la password attuale resta valida.`;
@@ -71,9 +59,10 @@ export async function campaignEmail(p: {
 }): Promise<MailMessage> {
   const bodyHtml = await markdownToEmailHtml(p.bodyMarkdown);
   const subject = p.isTest ? `[PROVA] ${p.subject}` : p.subject;
-  const footerHtml = `Ricevi questa email perché hai confermato l'iscrizione alla newsletter di ${SITE_NAME}.<br>
-<a href="${escapeHtml(p.unsubscribeUrl)}" style="color:#101276;">Annulla l'iscrizione</a> in qualsiasi momento.`;
-  const text = `${p.bodyMarkdown}\n\n--\nRicevi questa email perché hai confermato l'iscrizione alla newsletter di ${SITE_NAME}.\nPer annullare l'iscrizione: ${p.unsubscribeUrl}`;
+  // In piccolo in fondo a ogni email: perché la si riceve e il link per disiscriversi.
+  const footerHtml = `<span style="font-size:12px;line-height:1.5;color:#7A8394;">Ricevi questa email perché ti sei iscritto alla newsletter di ${SITE_NAME}.<br>
+<a href="${escapeHtml(p.unsubscribeUrl)}" style="color:#596375;">Disiscriviti dalla newsletter</a></span>`;
+  const text = `${p.bodyMarkdown}\n\n--\nRicevi questa email perché ti sei iscritto alla newsletter di ${SITE_NAME}.\nDisiscriviti dalla newsletter: ${p.unsubscribeUrl}`;
   return {
     to: p.to,
     subject,

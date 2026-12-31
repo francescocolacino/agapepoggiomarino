@@ -3,11 +3,10 @@ import { apiError, json, jsonError, readJson } from "@/server/http";
 import { clientIp, isSameOrigin } from "@/server/security";
 import { requestSubscription } from "@/server/services/newsletter";
 
-const accepted = () =>
-  json({ ok: true, message: "Se l'indirizzo è corretto riceverai un'email per confermare l'iscrizione." }, { status: 202 });
+const accepted = () => json({ ok: true, message: "Iscrizione registrata." }, { status: 200 });
 
 /**
- * Iscrizione via API (stesso flusso del modulo del sito: doppio opt-in, risposta neutra).
+ * Iscrizione via API (stesso flusso del modulo del sito: consenso esplicito obbligatorio, risposta neutra).
  * Accettata solo da pagine dello stesso sito (controllo Origin contro CSRF).
  */
 export async function POST(request: Request) {

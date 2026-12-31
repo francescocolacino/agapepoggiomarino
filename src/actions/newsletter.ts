@@ -5,16 +5,11 @@ import { formValues, type FormState } from "@/lib/form-state";
 import { emailSchema, fieldErrors, newsletterSubscribeSchema } from "@/lib/validation";
 import { actionError } from "@/server/action-result";
 import { clientIp } from "@/server/security";
-import {
-  confirmSubscription,
-  requestSubscription,
-  requestUnsubscribeLink,
-  unsubscribeWithToken,
-} from "@/server/services/newsletter";
+import { requestSubscription, requestUnsubscribeLink, unsubscribeWithToken } from "@/server/services/newsletter";
 
-/** Messaggio identico in ogni caso (nuovo, già iscritto, in attesa): non rivela chi è iscritto. */
+/** Messaggio identico in ogni caso (nuovo o già iscritto): non rivela chi è iscritto. */
 const SUBSCRIBE_OK =
-  "Grazie! Se l'indirizzo è corretto riceverai a breve un'email con il link per confermare l'iscrizione. Il link vale 48 ore: se non lo trovi, controlla anche la posta indesiderata.";
+  "Grazie, sei iscritto alla newsletter di Agape! Potrai disiscriverti in qualsiasi momento dal link in fondo a ogni email.";
 
 const UNSUBSCRIBE_LINK_OK =
   "Se l'indirizzo risulta iscritto, riceverai a breve un'email con il link per annullare l'iscrizione.";
@@ -40,23 +35,6 @@ export async function subscribeAction(_prev: FormState, formData: FormData): Pro
     return actionError(error, values);
   }
   return { status: "success", message: SUBSCRIBE_OK };
-}
-
-/** La conferma avviene con un POST esplicito: l'anteprima dei link nelle app di posta non conferma da sola. */
-export async function confirmAction(_prev: FormState, formData: FormData): Promise<FormState> {
-  const token = String(formData.get("token") ?? "");
-  try {
-    const result = await confirmSubscription(token);
-    if (result === "confirmed") {
-      return { status: "success", message: "Iscrizione confermata. Riceverai le prossime comunicazioni di Agape." };
-    }
-    return {
-      status: "error",
-      message: "Il link di conferma non è valido o è scaduto (vale 48 ore). Puoi ripetere l'iscrizione dalla pagina Newsletter.",
-    };
-  } catch (error) {
-    return actionError(error);
-  }
 }
 
 export async function unsubscribeAction(_prev: FormState, formData: FormData): Promise<FormState> {

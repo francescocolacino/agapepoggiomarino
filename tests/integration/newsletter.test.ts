@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { prisma } from "@/server/db";
-import { sha256, unsubscribeToken } from "@/server/security";
+import { unsubscribeToken } from "@/server/security";
 import {
   adminListSubscribers,
-  confirmSubscription,
   exportConfirmedSubscribersCsv,
   purgeStalePending,
   requestSubscription,
@@ -12,7 +11,7 @@ import {
 } from "@/server/services/newsletter";
 import { getSiteSettings, updateLegalTexts } from "@/server/services/settings";
 import { legalInputSchema } from "@/lib/validation";
-import { makeActor, readMails, tokenFromMail } from "./helpers";
+import { makeActor, readMails } from "./helpers";
 
 async function openNewsletter(version = "v1.0") {
   const admin = await makeActor("ADMIN");
@@ -47,24 +46,21 @@ describe("newsletter: iscrizione", () => {
     await expect(subscribe("a@example.test")).rejects.toMatchObject({ code: "NOT_AVAILABLE" });
   });
 
-  it("crea un iscritto PENDING con versione del consenso e invia una sola email di conferma", async () => {
+  it("iscrive subito (CONFIRMED) registrando versione del consenso, data e origine, senza inviare email", async () => {
     await openNewsletter("v2.0");
+    const before = Date.now();
     await subscribe("Maria@Example.test");
     const row = await prisma.newsletterSubscriber.findUniqueOrThrow({ where: { email: "maria@example.test" } });
-    expect(row.status).toBe("PENDING");
+    expect(row.status).toBe("CONFIRMED");
     expect(row.consentVersion).toBe("v2.0");
     expect(row.source).toBe("pagina-newsletter");
-    expect(row.confirmTokenHash).toMatch(/^[0-9a-f]{64}$/);
-    expect(row.confirmTokenExpiresAt!.getTime()).toBeGreaterThan(Date.now() + 47 * 3600_000);
-    expect(row.confirmTokenExpiresAt!.getTime()).toBeLessThanOrEqual(Date.now() + 48 * 3600_000 + 5000);
-
-    const mails = readMails();
-    expect(mails).toHaveLength(1);
-    expect(mails[0].to).toBe("maria@example.test");
-    expect(mails[0].text).toMatch(/\/newsletter\/conferma\?token=/);
-    expect(mails[0].text).toContain("http://localhost:3000/newsletter/conferma?token=");
-    // In DB c'è solo l'hash, mai il token in chiaro.
-    expect(sha256(tokenFromMail(mails[0].text))).toBe(row.confirmTokenHash);
+    expect(row.consentAt.getTime()).toBeGreaterThanOrEqual(before - 1000);
+    expect(row.confirmedAt?.getTime()).toBe(row.consentAt.getTime());
+    expect(row.unsubscribedAt).toBeNull();
+    expect(row.confirmTokenHash).toBeNull();
+    expect(row.confirmTokenExpiresAt).toBeNull();
+    // Funziona anche senza servizio email: nessun messaggio parte all'iscrizione.
+    expect(readMails()).toHaveLength(0);
   });
 
   it("normalizza l'email (spazi e maiuscole)", async () => {
@@ -72,43 +68,37 @@ describe("newsletter: iscrizione", () => {
     await subscribe("  Foo@Example.COM ");
     const rows = await prisma.newsletterSubscriber.findMany();
     expect(rows.map((r) => r.email)).toEqual(["foo@example.com"]);
-    expect(readMails()[0].to).toBe("foo@example.com");
   });
 
-  it("una seconda richiesta ravvicinata per lo stesso indirizzo PENDING non reinvia (cooldown)", async () => {
-    await openNewsletter();
-    await subscribe("a@example.test");
-    await subscribe("A@example.test");
-    expect(readMails()).toHaveLength(1);
-    expect(await prisma.newsletterSubscriber.count()).toBe(1);
-  });
-
-  it("una richiesta PENDING dopo il cooldown reinvia con un nuovo token", async () => {
-    await openNewsletter();
+  it("già iscritto: nessun errore, nessuna riga in più e il consenso originale resta invariato", async () => {
+    await openNewsletter("v1.0");
     await subscribe("a@example.test");
     const first = await prisma.newsletterSubscriber.findUniqueOrThrow({ where: { email: "a@example.test" } });
-    await prisma.newsletterSubscriber.update({
-      where: { id: first.id },
-      data: { lastConfirmationSentAt: new Date(Date.now() - 11 * 60_000) },
-    });
-    await subscribe("a@example.test");
-    const mails = readMails();
-    expect(mails).toHaveLength(2);
-    const second = await prisma.newsletterSubscriber.findUniqueOrThrow({ where: { id: first.id } });
-    expect(second.confirmTokenHash).not.toBe(first.confirmTokenHash);
-    // il vecchio token non vale più
-    expect(await confirmSubscription(tokenFromMail(mails[0].text))).toBe("invalid");
-    expect(await confirmSubscription(tokenFromMail(mails[1].text))).toBe("confirmed");
+    await openNewsletter("v2.0");
+    await expect(subscribe("A@example.test")).resolves.toBeUndefined();
+    const again = await prisma.newsletterSubscriber.findUniqueOrThrow({ where: { email: "a@example.test" } });
+    expect(await prisma.newsletterSubscriber.count()).toBe(1);
+    expect(again.consentVersion).toBe("v1.0");
+    expect(again.consentAt.getTime()).toBe(first.consentAt.getTime());
+    expect(readMails()).toHaveLength(0);
   });
 
-  it("applica il limite per indirizzo email senza errori visibili e senza reinviare", async () => {
+  it("due richieste simultanee per lo stesso indirizzo creano una sola riga", async () => {
+    await openNewsletter();
+    await Promise.all([subscribe("doppio@example.test", "10.0.2.1"), subscribe("doppio@example.test", "10.0.2.2")]);
+    expect(await prisma.newsletterSubscriber.count({ where: { email: "doppio@example.test" } })).toBe(1);
+  });
+
+  it("applica il limite per indirizzo email senza errori visibili", async () => {
     await openNewsletter();
     const email = "limit@example.test";
+    let created = 0;
     for (let i = 0; i < 5; i++) {
-      await prisma.newsletterSubscriber.updateMany({ data: { lastConfirmationSentAt: new Date(0) } });
+      await prisma.newsletterSubscriber.deleteMany({ where: { email } });
       await subscribe(email, `10.0.1.${i}`);
+      created += await prisma.newsletterSubscriber.count({ where: { email } });
     }
-    expect(readMails().length).toBe(3);
+    expect(created).toBe(3);
   });
 
   it("applica il limite per IP con RATE_LIMITED", async () => {
@@ -119,60 +109,9 @@ describe("newsletter: iscrizione", () => {
   });
 });
 
-describe("newsletter: conferma", () => {
-  it("conferma, azzera l'hash del token e rende il token monouso", async () => {
-    await openNewsletter();
-    await subscribe("a@example.test");
-    const token = tokenFromMail(readMails()[0].text);
-    expect(await confirmSubscription(token)).toBe("confirmed");
-    const row = await prisma.newsletterSubscriber.findUniqueOrThrow({ where: { email: "a@example.test" } });
-    expect(row.status).toBe("CONFIRMED");
-    expect(row.confirmedAt).toBeInstanceOf(Date);
-    expect(row.confirmTokenHash).toBeNull();
-    expect(row.confirmTokenExpiresAt).toBeNull();
-    expect(await confirmSubscription(token)).toBe("invalid");
-  });
-
-  it("un token scaduto non conferma", async () => {
-    await openNewsletter();
-    await subscribe("a@example.test");
-    const token = tokenFromMail(readMails()[0].text);
-    await prisma.newsletterSubscriber.update({ where: { email: "a@example.test" }, data: { confirmTokenExpiresAt: new Date(Date.now() - 1000) } });
-    expect(await confirmSubscription(token)).toBe("invalid");
-    expect((await prisma.newsletterSubscriber.findUniqueOrThrow({ where: { email: "a@example.test" } })).status).toBe("PENDING");
-  });
-
-  it.each(["", "x".repeat(201), "token-inventato", "%00", "' OR 1=1 --"])("token non valido %j -> invalid", async (token) => {
-    await openNewsletter();
-    await subscribe("a@example.test");
-    expect(await confirmSubscription(token)).toBe("invalid");
-  });
-
-  it("già iscritto CONFIRMED: la richiesta si risolve senza errori e non invia email", async () => {
-    await openNewsletter();
-    await subscribe("a@example.test");
-    await confirmSubscription(tokenFromMail(readMails()[0].text));
-    const before = readMails().length;
-    await expect(subscribe("a@example.test")).resolves.toBeUndefined();
-    expect(readMails()).toHaveLength(before);
-    expect((await prisma.newsletterSubscriber.findUniqueOrThrow({ where: { email: "a@example.test" } })).status).toBe("CONFIRMED");
-  });
-
-  it("un token di conferma non può riattivare chi si è disiscritto nel frattempo", async () => {
-    await openNewsletter();
-    await subscribe("a@example.test");
-    const token = tokenFromMail(readMails()[0].text);
-    const row = await prisma.newsletterSubscriber.findUniqueOrThrow({ where: { email: "a@example.test" } });
-    await unsubscribeWithToken(unsubscribeToken(row.id));
-    expect(await confirmSubscription(token)).toBe("invalid");
-  });
-});
-
 describe("newsletter: disiscrizione", () => {
   async function confirmed(email = "a@example.test") {
     await subscribe(email);
-    const mail = readMails().filter((m) => m.to === email).pop()!;
-    await confirmSubscription(tokenFromMail(mail.text));
     return prisma.newsletterSubscriber.findUniqueOrThrow({ where: { email } });
   }
 
@@ -200,17 +139,18 @@ describe("newsletter: disiscrizione", () => {
     expect((await prisma.newsletterSubscriber.findUniqueOrThrow({ where: { id: sub.id } })).status).toBe("CONFIRMED");
   });
 
-  it("dopo la disiscrizione una nuova iscrizione torna PENDING e invia una nuova email", async () => {
-    await openNewsletter();
+  it("dopo la disiscrizione una nuova iscrizione è un nuovo consenso: di nuovo CONFIRMED, revoca azzerata", async () => {
+    await openNewsletter("v1.0");
     const sub = await confirmed();
     await unsubscribeWithToken(unsubscribeToken(sub.id));
-    const before = readMails().length;
+    await openNewsletter("v2.0");
     await subscribe("a@example.test");
     const row = await prisma.newsletterSubscriber.findUniqueOrThrow({ where: { id: sub.id } });
-    expect(row.status).toBe("PENDING");
-    expect(row.confirmTokenHash).not.toBeNull();
-    expect(readMails()).toHaveLength(before + 1);
-    expect(await confirmSubscription(tokenFromMail(readMails().pop()!.text))).toBe("confirmed");
+    expect(row.status).toBe("CONFIRMED");
+    expect(row.unsubscribedAt).toBeNull();
+    expect(row.consentVersion).toBe("v2.0");
+    expect(row.consentAt.getTime()).toBeGreaterThan(sub.consentAt.getTime());
+    expect(readMails()).toHaveLength(0);
   });
 
   it("requestUnsubscribeLink invia il link solo a iscritti non disiscritti, senza rivelare nulla", async () => {
@@ -245,21 +185,25 @@ describe("newsletter: amministrazione", () => {
     expect(left).toEqual(["new-pending@example.test", "old-confirmed@example.test"]);
   });
 
-  it("purgeStalePending: chi si era disiscritto e non conferma la nuova richiesta torna UNSUBSCRIBED (non viene cancellato)", async () => {
+  it("purgeStalePending: una vecchia richiesta in attesa di chi si era disiscritto torna UNSUBSCRIBED (non viene cancellata)", async () => {
     await openNewsletter();
+    const longAgo = new Date(Date.now() - 400 * 86400_000);
+    // Riga rimasta dal periodo della conferma via email: PENDING con la traccia della revoca precedente.
     const sub = await prisma.newsletterSubscriber.create({
       data: {
         email: "tornato@example.test",
-        status: "UNSUBSCRIBED",
+        status: "PENDING",
         consentVersion: "v1.0",
-        consentAt: new Date(Date.now() - 400 * 86400_000),
+        consentAt: new Date(),
         source: "api",
-        createdAt: new Date(Date.now() - 400 * 86400_000),
+        createdAt: longAgo,
         unsubscribedAt: new Date(Date.now() - 100 * 86400_000),
+        confirmTokenHash: "a".repeat(64),
+        confirmTokenExpiresAt: new Date(Date.now() + 3600_000),
+        lastConfirmationSentAt: new Date(),
       },
     });
-    await subscribe("tornato@example.test");
-    // la nuova richiesta è recente: resta in attesa anche se la riga è vecchia
+    // il link non è ancora scaduto: resta in attesa anche se la riga è vecchia
     expect(await purgeStalePending()).toBe(0);
     expect((await prisma.newsletterSubscriber.findUniqueOrThrow({ where: { id: sub.id } })).status).toBe("PENDING");
     // il link scade senza conferma

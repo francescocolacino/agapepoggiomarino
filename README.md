@@ -1,8 +1,8 @@
 # Associazione Agape Poggiomarino: sito ufficiale
 
 Sito pubblico e area di gestione dell'Associazione Agape Poggiomarino:
-eventi e calendario, storia, archivio fotografico, newsletter con doppio
-opt-in, e un'area amministrativa protetta con ruoli (Amministratore e
+eventi e calendario, storia, archivio fotografico, newsletter con consenso
+esplicito, e un'area amministrativa protetta con ruoli (Amministratore e
 Redattore).
 
 > **Stato: pronto per lo staging, non ancora per la pubblicazione.** Mancano
@@ -34,7 +34,7 @@ Redattore).
 - indirizzo dell'evento con il link «Come arrivare» (solo un link, nessuna mappa incorporata);
 - calendario mensile accessibile con vista elenco su schermi piccoli;
 - archivio fotografico per album, con visualizzatore a schermo intero;
-- iscrizione alla newsletter con doppio opt-in, conferma via `POST`, disiscrizione in un clic;
+- iscrizione alla newsletter con casella di consenso (non preselezionata) e informativa privacy e cookie apribile nel modulo; attiva subito, anche senza servizio email; «Disiscriviti dalla newsletter» in fondo a ogni email e disiscrizione in un clic;
 - link a Instagram, SEO (canonical, Open Graph con anteprime 1200×630 per WhatsApp e social, dati strutturati, sitemap), WCAG 2.2 AA.
 
 **Area amministrativa** (`/admin`):

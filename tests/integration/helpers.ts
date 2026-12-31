@@ -78,10 +78,3 @@ export async function jpegWithExif(width = 1200, height = 800) {
 export function pngBuffer(width = 600, height = 400, color = { r: 10, g: 120, b: 200 }) {
   return sharp({ create: { width, height, channels: 3, background: color } }).png().toBuffer();
 }
-
-/** Estrae il token dal testo dell'email di conferma. */
-export function tokenFromMail(text: string): string {
-  const m = text.match(/\/newsletter\/conferma\?token=([^\s]+)/);
-  if (!m) throw new Error("Link di conferma non trovato nell'email");
-  return decodeURIComponent(m[1]);
-}

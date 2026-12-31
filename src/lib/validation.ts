@@ -211,7 +211,7 @@ export const newsletterSubscribeSchema = z.object({
   ),
   consent: z.preprocess(
     (v) => v === "on" || v === "true" || v === true,
-    z.literal(true, { error: "Per iscriverti devi dichiarare di aver letto l'informativa privacy." }),
+    z.literal(true, { error: "Per iscriverti devi accettare l'informativa privacy e cookie." }),
   ),
   source: z.enum(["home", "pagina-newsletter", "api"]).default("pagina-newsletter"),
   /** Campo esca per i bot: deve restare vuoto. */

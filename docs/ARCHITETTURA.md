@@ -223,12 +223,9 @@ sequenceDiagram
   participant S as Sito (action o API)
   participant DB as PostgreSQL
   participant M as Posta
-  V->>S: email e consenso
-  S->>DB: PENDING, hash SHA-256 del token, scadenza 48 h
-  S->>M: email con link /newsletter/conferma?token=...
+  V->>S: email e casella del consenso (informativa apribile nel modulo)
+  S->>DB: CONFIRMED con consentVersion, consentAt e source
   S-->>V: risposta neutra, uguale in ogni caso
-  V->>S: pulsante "Conferma" (POST)
-  S->>DB: CONFIRMED, token azzerato
   Note over S,DB: campagna DRAFT → SENDING, con conferma del numero di destinatari
   S->>DB: una riga PENDING per ogni iscritto confermato
   loop lotti (pagina campagna 10, cron 25)
@@ -240,11 +237,11 @@ sequenceDiagram
   S->>DB: UNSUBSCRIBED; la riga resta come soppressione
 ```
 
-- **Doppio opt-in:** `PENDING` → `CONFIRMED` → `UNSUBSCRIBED`. Il token di conferma è casuale a 256 bit, in database solo SHA-256, scade in 48 ore ed è monouso (`confirmTokenHash` è unico). Conferma solo da `PENDING`. Il reinvio ha un intervallo minimo di 10 minuti. Si registrano `consentVersion`, `consentAt` e `source`.
+- **Iscrizione con consenso esplicito (single opt-in):** `CONFIRMED` → `UNSUBSCRIBED`. La casella del consenso non è preselezionata e l'informativa privacy e cookie completa si apre nel modulo, prima della casella. Come prova del consenso si registrano `consentVersion`, `consentAt` e `source`. Nessuna email di conferma: le iscrizioni funzionano anche senza servizio email. È una scelta dell'associazione che si discosta dal "double opt-in" della specifica (§ Newsletter); il rischio è che qualcuno iscriva un indirizzo altrui, mitigato dal limite per indirizzo e per connessione e dal link «Disiscriviti dalla newsletter» in fondo a ogni email. Le colonne `confirmToken*` e `lastConfirmationSentAt` restano solo per le vecchie righe `PENDING`.
 - **Risposte neutre:** la risposta non rivela se un indirizzo è iscritto. Il superamento del limite per indirizzo è silenzioso.
-- **Riiscrizione:** un indirizzo `UNSUBSCRIBED` torna `PENDING` e rifà il doppio opt-in. La riga non viene cancellata: è la lista di soppressione.
-- **Pulizia:** il cron elimina le richieste `PENDING` senza invii da oltre 30 giorni. Chi si era disiscritto e non conferma una nuova richiesta torna `UNSUBSCRIBED` alla scadenza del link: la revoca resta registrata.
-- **Errori di invio delle email pubbliche** (conferma, link di revoca): registrati nel log, risposta al visitatore sempre neutra; il cooldown viene annullato così si può riprovare subito. Due richieste simultanee per lo stesso indirizzo non producono errori (vincolo di unicità gestito).
+- **Riiscrizione:** un indirizzo `UNSUBSCRIBED` che si iscrive di nuovo dà un nuovo consenso: torna `CONFIRMED` con nuova data e versione. Finché non si riiscrive, la riga resta come lista di soppressione.
+- **Pulizia:** il cron elimina le vecchie richieste `PENDING` (del periodo con conferma via email) senza invii da oltre 30 giorni. Chi si era disiscritto e non aveva confermato una nuova richiesta torna `UNSUBSCRIBED` alla scadenza del link: la revoca resta registrata.
+- **Errori di invio dell'email con il link di revoca:** registrati nel log, risposta al visitatore sempre neutra. Due iscrizioni simultanee per lo stesso indirizzo non producono errori (vincolo di unicità gestito).
 - **Disiscrizione:** token HMAC `<subscriberId>.<firma>` con `NEWSLETTER_TOKEN_SECRET`. Non scade, è idempotente, non richiede dati in database. Cambiare il segreto invalida i link. Le campagne inviano `List-Unsubscribe` e `List-Unsubscribe-Post` (RFC 8058).
 - **Campagne:** modificabili ed eliminabili solo se `DRAFT`. La prova (`sendTestAction`) va **solo** a chi la chiede, con prefisso `[PROVA]`. Se oggetto o testo cambiano dopo la prova, `testSentAt` si azzera e serve una nuova prova.
 - **Avvio** (`startCampaignSend`, solo ADMIN): richiede `NEWSLETTER_SENDING_ENABLED=true`, una prova dopo l'ultima modifica, in produzione un'email configurata davvero (`mailConfigurationProblem`: SMTP, mittente reale, nessuna deviazione), la spunta di conferma e il numero di destinatari visto a schermo, che se cambiato rifiuta l'invio. `DRAFT` → `SENDING` è condizionato, quindi un doppio clic non duplica nulla. Le righe `NewsletterDelivery` si creano con `ON CONFLICT DO NOTHING`.
@@ -384,7 +381,7 @@ Ultima esecuzione completa (31 dicembre 2026): typecheck e lint senza errori; vi
 - **Rendering dinamico** invece del prerendering, perché la CSP con nonce lo impone. Scartato un nonce fisso o un hash, più deboli.
 - **Rate limit in PostgreSQL**, una tabella, invece di Redis: basta per la scala del sito e condiviso tra più istanze.
 - **Storage e email senza provider imposti**: locale o S3; `log` o SMTP.
-- **Doppio opt-in con conferma via POST:** i link pre-aperti dai filtri antispam non confermano da soli.
+- **Consenso esplicito senza email di conferma**, su richiesta dell'associazione: le iscrizioni funzionano anche senza servizio email. Scartato il doppio opt-in della specifica.
 - **Token di disiscrizione HMAC senza scadenza:** la disiscrizione resta sempre possibile e non serve salvare nulla.
 - **Markdown senza HTML grezzo**, con due renderer (pagine ed email). Scartati l'HTML libero e le librerie `marked` e `sanitize-html` della bozza.
 - **Cache dei cookie di sessione disattivata:** un cambio di ruolo vale subito, con una lettura in più per richiesta.

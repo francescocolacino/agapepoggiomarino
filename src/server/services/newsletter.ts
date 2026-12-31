@@ -6,15 +6,13 @@ import { assertCan, type Actor } from "../authz";
 import { escapeLike, prisma } from "../db";
 import { getEnv } from "../env";
 import { mailConfigurationProblem, sendMail } from "../mail";
-import { campaignEmail, newsletterConfirmationEmail, unsubscribeRequestEmail } from "../mail/templates";
+import { campaignEmail, unsubscribeRequestEmail } from "../mail/templates";
 import { consumeRateLimit, RULES } from "../rate-limit";
-import { absoluteUrl, randomToken, sha256, unsubscribeToken, verifyUnsubscribeToken } from "../security";
+import { absoluteUrl, unsubscribeToken, verifyUnsubscribeToken } from "../security";
 import { notFound, ServiceError } from "./errors";
 import { paginate, paginated } from "./media-ref";
 import { getSiteSettings } from "./settings";
 
-const CONFIRM_TTL_MS = 48 * 60 * 60 * 1000;
-const RESEND_COOLDOWN_MS = 10 * 60 * 1000;
 const STALE_CLAIM_MS = 10 * 60 * 1000;
 const MAX_ATTEMPTS = 3;
 
@@ -28,15 +26,17 @@ export function oneClickUnsubscribeUrl(subscriberId: string) {
 }
 
 // ---------------------------------------------------------------------------
-// Flusso pubblico: iscrizione con doppio opt-in, conferma, revoca
+// Flusso pubblico: iscrizione con consenso esplicito, revoca
 // ---------------------------------------------------------------------------
 
 export type SubscribeRequest = { email: string; source: string; ip: string };
 
 /**
- * Registra una richiesta di iscrizione e invia l'email di conferma.
- * La risposta al visitatore è sempre la stessa, che l'indirizzo sia nuovo,
- * già iscritto o in attesa: così non si rivela chi è iscritto.
+ * Iscrizione con consenso esplicito (casella non preselezionata sul modulo): l'indirizzo
+ * è attivo subito, senza email di conferma, così le iscrizioni funzionano anche senza un
+ * servizio email. Come prova del consenso si registrano data, versione dell'informativa
+ * e pagina di provenienza. La risposta al visitatore è sempre la stessa, che l'indirizzo
+ * sia nuovo o già iscritto: così non si rivela chi è iscritto.
  */
 export async function requestSubscription({ email, source, ip }: SubscribeRequest): Promise<void> {
   const settings = await getSiteSettings();
@@ -52,73 +52,38 @@ export async function requestSubscription({ email, source, ip }: SubscribeReques
   // Per un singolo indirizzo superare il limite non produce errori visibili: semplicemente non si reinvia.
   if (!byEmail.allowed) return;
 
-  const now = new Date();
-  const existing = await prisma.newsletterSubscriber.findUnique({ where: { email: normalized } });
+  const existing = await prisma.newsletterSubscriber.findUnique({ where: { email: normalized }, select: { status: true } });
+  // Già iscritto: resta valido il consenso originale.
   if (existing?.status === "CONFIRMED") return;
-  if (
-    existing?.status === "PENDING" &&
-    existing.lastConfirmationSentAt &&
-    now.getTime() - existing.lastConfirmationSentAt.getTime() < RESEND_COOLDOWN_MS
-  ) {
-    return;
-  }
 
-  const token = randomToken();
+  const now = new Date();
   const data = {
-    status: "PENDING" as const,
+    status: "CONFIRMED" as const,
     consentVersion: settings.consentVersion,
     consentAt: now,
+    confirmedAt: now,
     source,
-    confirmTokenHash: sha256(token),
-    confirmTokenExpiresAt: new Date(now.getTime() + CONFIRM_TTL_MS),
-    lastConfirmationSentAt: now,
-    // Chi si era disiscritto conserva la data della revoca finché non conferma di nuovo.
-    unsubscribedAt: existing?.unsubscribedAt ?? null,
+    // Una nuova iscrizione dopo una revoca è un nuovo consenso esplicito.
+    unsubscribedAt: null,
+    confirmTokenHash: null,
+    confirmTokenExpiresAt: null,
+    lastConfirmationSentAt: null,
   };
-  let subscriberId: string;
-  if (existing) {
-    await prisma.newsletterSubscriber.update({ where: { id: existing.id }, data });
-    subscriberId = existing.id;
-  } else {
-    try {
-      const created = await prisma.newsletterSubscriber.create({ data: { ...data, email: normalized }, select: { id: true } });
-      subscriberId = created.id;
-    } catch (error) {
-      // Due richieste simultanee per lo stesso indirizzo: l'altra ha già creato la riga e inviato l'email.
-      if (isUniqueViolation(error)) return;
-      throw error;
-    }
-  }
   try {
-    await sendMail(
-      newsletterConfirmationEmail({
-        to: normalized,
-        url: absoluteUrl(`/newsletter/conferma?token=${encodeURIComponent(token)}`),
-      }),
-    );
+    await prisma.newsletterSubscriber.upsert({
+      where: { email: normalized },
+      create: { ...data, email: normalized },
+      update: data,
+    });
   } catch (error) {
-    // Risposta comunque neutra (non si rivela nulla sull'indirizzo); si annulla il
-    // "cooldown" così una nuova richiesta può ripartire subito.
-    console.error(`[newsletter] email di conferma non inviata (iscritto ${subscriberId})`, error);
-    await prisma.newsletterSubscriber
-      .update({ where: { id: subscriberId }, data: { lastConfirmationSentAt: null } })
-      .catch((cleanupError: unknown) => console.error("[newsletter] ripristino cooldown non riuscito", cleanupError));
+    // Due richieste simultanee per lo stesso indirizzo: l'altra ha già registrato l'iscrizione.
+    if (isUniqueViolation(error)) return;
+    throw error;
   }
 }
 
 function isUniqueViolation(error: unknown) {
   return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "P2002";
-}
-
-/** Conferma l'iscrizione. Il token è monouso: dopo l'uso viene cancellato. */
-export async function confirmSubscription(token: string): Promise<"confirmed" | "invalid"> {
-  if (!token || token.length > 200) return "invalid";
-  const now = new Date();
-  const result = await prisma.newsletterSubscriber.updateMany({
-    where: { confirmTokenHash: sha256(token), status: "PENDING", confirmTokenExpiresAt: { gt: now } },
-    data: { status: "CONFIRMED", confirmedAt: now, unsubscribedAt: null, confirmTokenHash: null, confirmTokenExpiresAt: null },
-  });
-  return result.count === 1 ? "confirmed" : "invalid";
 }
 
 /** Revoca tramite il link presente in ogni email. Idempotente. */
@@ -156,8 +121,10 @@ export async function requestUnsubscribeLink(email: string, ip: string): Promise
 }
 
 /**
- * Pulizia periodica delle richieste mai confermate:
- * - chi si era disiscritto e ha chiesto di nuovo l'iscrizione senza confermarla
+ * Pulizia delle vecchie richieste in attesa di conferma (stato PENDING), rimaste dal
+ * periodo in cui l'iscrizione andava confermata via email. Le nuove iscrizioni sono
+ * attive subito e non creano più righe PENDING.
+ * - chi si era disiscritto e aveva chiesto di nuovo l'iscrizione senza confermarla
  *   torna UNSUBSCRIBED appena il link scade (si conserva la traccia della revoca);
  * - le altre richieste senza invii da oltre 30 giorni vengono eliminate.
  */

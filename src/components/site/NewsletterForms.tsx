@@ -2,14 +2,29 @@
 
 import Link from "next/link";
 import { useActionState, useEffect, useRef, type ReactNode } from "react";
-import { confirmAction, requestUnsubscribeAction, subscribeAction, unsubscribeAction } from "@/actions/newsletter";
+import { requestUnsubscribeAction, subscribeAction, unsubscribeAction } from "@/actions/newsletter";
 import { Checkbox, FormFeedback, Honeypot, SubmitButton, TextField } from "@/components/ui/forms";
 import { initialFormState } from "@/lib/form-state";
 
-export function SubscribeForm({ source, idPrefix = "nl" }: { source: "home" | "pagina-newsletter"; idPrefix?: string }) {
+/**
+ * Iscrizione con consenso esplicito: la casella non è preselezionata e, subito sopra,
+ * l'informativa completa (privacy e cookie) si apre con un clic. Nessuna email di
+ * conferma: l'iscrizione è attiva appena inviato il modulo.
+ */
+export function SubscribeForm({
+  source,
+  idPrefix = "nl",
+  policy,
+}: {
+  source: "home" | "pagina-newsletter";
+  idPrefix?: string;
+  /** Testo dell'informativa (componente server NewsletterPolicy). */
+  policy?: ReactNode;
+}) {
   const [state, formAction] = useActionState(subscribeAction, initialFormState);
   const emailId = `${idPrefix}-email`;
   const consentId = `${idPrefix}-consent`;
+  if (state.status === "success") return <Outcome message={state.message ?? "Iscrizione registrata."} />;
   return (
     <form action={formAction} className="form" noValidate>
       <FormFeedback state={state} fieldIds={{ email: emailId, consent: consentId }} />
@@ -27,6 +42,14 @@ export function SubscribeForm({ source, idPrefix = "nl" }: { source: "home" | "p
         defaultValue={state.values?.email ?? ""}
         error={state.errors?.email}
       />
+      {policy ? (
+        <details className="policy-details">
+          <summary>Leggi come trattiamo i tuoi dati (privacy e cookie)</summary>
+          <div className="policy-text" tabIndex={0} role="region" aria-label="Informativa privacy e cookie">
+            {policy}
+          </div>
+        </details>
+      ) : null}
       <Checkbox
         id={consentId}
         name="consent"
@@ -34,11 +57,11 @@ export function SubscribeForm({ source, idPrefix = "nl" }: { source: "home" | "p
         error={state.errors?.consent}
         label={
           <>
-            Ho letto l&apos;<Link href="/privacy">informativa privacy</Link> e voglio ricevere la newsletter di Agape.
-            (obbligatorio)
+            Ho letto e accetto l&apos;<Link href="/privacy">informativa privacy e cookie</Link> e acconsento al trattamento del
+            mio indirizzo email per ricevere la newsletter di Agape. (obbligatorio)
           </>
         }
-        hint="Ti chiederemo di confermare via email. Potrai annullare l'iscrizione in qualsiasi momento dal link presente in ogni messaggio."
+        hint="Usiamo l'indirizzo solo per la newsletter dell'associazione. In fondo a ogni email trovi il link «Disiscriviti dalla newsletter»."
       />
       <div className="form-actions">
         <SubmitButton pendingLabel="Invio in corso…">Iscriviti</SubmitButton>
@@ -61,31 +84,6 @@ function Outcome({ message, children }: { message: string; children?: ReactNode 
       </div>
       {children}
     </div>
-  );
-}
-
-export function ConfirmSubscriptionForm({ token }: { token: string }) {
-  const [state, formAction] = useActionState(confirmAction, initialFormState);
-  if (state.status === "success") {
-    return (
-      <Outcome message={state.message ?? "Iscrizione confermata."}>
-        <p>
-          <Link className="btn secondary" href="/eventi">
-            Scopri i prossimi eventi
-          </Link>
-        </p>
-      </Outcome>
-    );
-  }
-  return (
-    <form action={formAction} className="form">
-      <FormFeedback state={state} />
-      <input type="hidden" name="token" value={token} />
-      <p>Premi il pulsante per completare l&apos;iscrizione alla newsletter.</p>
-      <div className="form-actions">
-        <SubmitButton pendingLabel="Conferma in corso…">Conferma l&apos;iscrizione</SubmitButton>
-      </div>
-    </form>
   );
 }
 

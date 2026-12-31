@@ -12,7 +12,7 @@ Descrive il comportamento del codice. Ciò che non è stato verificato in esecuz
 | Area | Endpoint | Accesso | Note |
 | --- | --- | --- | --- |
 | Lettura pubblica | `GET /api/site`, `/api/events`, `/api/events/{slug}`, `/api/albums`, `/api/albums/{slug}`, `/api/story` | chiunque | mai bozze |
-| Newsletter pubblica | `POST /api/newsletter/subscribe`, `POST /api/newsletter/confirm`, `POST` e `GET /api/newsletter/unsubscribe` | chiunque, con controlli | doppio opt-in, risposte neutre |
+| Newsletter pubblica | `POST /api/newsletter/subscribe`, `POST` e `GET /api/newsletter/unsubscribe` | chiunque, con controlli | consenso esplicito, risposte neutre |
 | Auth | `GET` e `POST /api/auth/[...all]` | vedi sezione 4 | la UI usa via HTTP solo il link di reimpostazione |
 | Upload immagini | `POST /api/admin/media` (multipart) | ADMIN, EDITOR (`content:manage`) | |
 | Esportazione iscritti | `POST /api/admin/newsletter/export` (CSV) | solo ADMIN | |
@@ -182,7 +182,7 @@ Il client non può scegliere `source`: l'API lo imposta a `"api"`.
 
 | HTTP | Significato |
 | --- | --- |
-| 202 | accettata: `{"ok":true,"message":"Se l'indirizzo è corretto riceverai un'email per confermare l'iscrizione."}`. Identica se l'indirizzo è già iscritto o se il limite per indirizzo è superato (silenzioso) |
+| 200 | `{"ok":true,"message":"Iscrizione registrata."}`: l'indirizzo è iscritto subito (`CONFIRMED`), senza email di conferma. Identica se l'indirizzo è già iscritto o se il limite per indirizzo è superato (silenzioso) |
 | 400 | dati non validi (`fields`), JSON non valido |
 | 403 | origine non consentita |
 | 429 | più di 10 richieste all'ora dalla stessa connessione |
@@ -194,17 +194,7 @@ curl -s -X POST "$PUBLIC_URL/api/newsletter/subscribe" \
   -d '{"email":"nome@esempio.it","consent":true}'
 ```
 
-### 3.2 `POST /api/newsletter/confirm`
-
-Corpo `{"token":"…"}`. Il token arriva per email, è monouso e scade dopo 48 ore; in database c'è solo il suo SHA-256. `200` `{"ok":true}`; `400` `{"error":"Link di conferma non valido o scaduto."}`. Solo `POST`: il link dell'email porta alla pagina `/newsletter/conferma`, dove un pulsante invia il POST, così i link pre-aperti dai filtri antispam non confermano da soli. Il `GET` non è esportato (comportamento standard di Next.js: `405`, non verificato con una richiesta reale).
-
-```bash
-curl -s -X POST "$PUBLIC_URL/api/newsletter/confirm" \
-  -H "Content-Type: application/json" -H "Origin: $PUBLIC_URL" \
-  -d '{"token":"<token dalla email>"}'
-```
-
-### 3.3 Disiscrizione: `POST` e `GET /api/newsletter/unsubscribe`
+### 3.2 Disiscrizione: `POST` e `GET /api/newsletter/unsubscribe`
 
 Conforme a RFC 8058. Ogni campagna invia:
 
@@ -363,8 +353,7 @@ Legenda permessi: **pubblico**; **sessione** = utente attivo; **CM** = `content:
 
 | Action (file) | Permesso | Effetto |
 | --- | --- | --- |
-| `subscribeAction` (`newsletter.ts`) | pubblico, rate limit | iscrizione `PENDING`, email di conferma |
-| `confirmAction` | pubblico, token | `PENDING` → `CONFIRMED` |
+| `subscribeAction` (`newsletter.ts`) | pubblico, rate limit | iscrizione `CONFIRMED` con consenso registrato, nessuna email |
 | `unsubscribeAction` | pubblico, token firmato | → `UNSUBSCRIBED` |
 | `requestUnsubscribeAction` | pubblico, rate limit | email con link di disiscrizione, risposta neutra |
 | `loginAction` (`admin/auth.ts`) | pubblico, rate limit | apre la sessione; errore generico |

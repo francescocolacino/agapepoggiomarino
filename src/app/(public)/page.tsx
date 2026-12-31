@@ -4,6 +4,7 @@ import { AlbumCard } from "@/components/site/AlbumCard";
 import { EventCard } from "@/components/site/EventCard";
 import { JsonLd } from "@/components/site/JsonLd";
 import { SubscribeForm } from "@/components/site/NewsletterForms";
+import { NewsletterPolicy } from "@/components/site/NewsletterPolicy";
 import { ArrowRightIcon, InstagramIcon } from "@/components/ui/Icons";
 import { BrandPlaceholder, Picture } from "@/components/ui/Picture";
 import { markdownToPlainText, truncate } from "@/lib/text";
@@ -159,7 +160,11 @@ export default async function HomePage() {
               <p>Ricevi notizie sugli eventi e sulle iniziative di Agape.</p>
             </div>
             {settings.newsletterOpen ? (
-              <SubscribeForm source="home" idPrefix="home-nl" />
+              <SubscribeForm
+                source="home"
+                idPrefix="home-nl"
+                policy={<NewsletterPolicy privacyPolicy={settings.privacyPolicy} cookiePolicy={settings.cookiePolicy} />}
+              />
             ) : (
               <p className="notice">
                 Le iscrizioni alla newsletter apriranno a breve.

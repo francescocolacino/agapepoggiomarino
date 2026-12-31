@@ -1,7 +1,7 @@
 import { test } from "@playwright/test";
 import { ADMIN_STATE, expectNoA11yViolations } from "./helpers";
 
-const PUBLIC_PAGES = ["/", "/eventi", "/calendario", "/storia", "/archivio", "/newsletter", "/newsletter/conferma?token=x", "/newsletter/disiscrizione", "/privacy", "/cookie", "/pagina-inesistente"];
+const PUBLIC_PAGES = ["/", "/eventi", "/calendario", "/storia", "/archivio", "/newsletter", "/newsletter/disiscrizione", "/privacy", "/cookie", "/pagina-inesistente"];
 
 const ADMIN_PAGES = [
   "/admin",
